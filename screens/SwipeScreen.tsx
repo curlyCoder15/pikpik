@@ -7,6 +7,7 @@ import * as MediaLibrary from 'expo-media-library';
 import * as Haptics from 'expo-haptics';
 import { colors, typography, spacing, radius } from '../constants/tokens';
 import { CONFIG } from '../constants/config';
+import { AlbumPickerModal, AlbumWithCover } from '../components/AlbumPickerModal';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const CARD_WIDTH = SCREEN_WIDTH - 48;
@@ -31,14 +32,27 @@ export function SwipeScreen({ onBack, swipesLeft, onSwipe, onCancelDelete, hapti
   const [isLoading, setIsLoading] = useState(true);
   const [toDelete, setToDelete] = useState<string[]>([]);
   
+  // Album picker state
+  const [showAlbumPicker, setShowAlbumPicker] = useState(false);
+  const [selectedAlbum, setSelectedAlbum] = useState<AlbumWithCover | null>(null);
+  
+  // Sort state
+  const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest');
+  
   const position = useRef(new Animated.ValueXY()).current;
   const swipingLock = useRef(false);
   
   const current = assets[0] ?? null;
 
   useEffect(() => {
-    loadPhotos();
+    checkPermission();
   }, []);
+
+  useEffect(() => {
+    if (hasPermission) {
+      loadPhotos();
+    }
+  }, [hasPermission, selectedAlbum, sortOrder]);
 
   useEffect(() => {
     if (assets.length > 1) {
@@ -47,19 +61,29 @@ export function SwipeScreen({ onBack, swipesLeft, onSwipe, onCancelDelete, hapti
     }
   }, [assets]);
 
-  const loadPhotos = async () => {
+  const checkPermission = async () => {
     const { status } = await MediaLibrary.requestPermissionsAsync();
     setHasPermission(status === 'granted');
-    
-    if (status === 'granted') {
+    if (status !== 'granted') {
+      setIsLoading(false);
+    }
+  };
+
+  const loadPhotos = async () => {
+    setIsLoading(true);
+    try {
       const result = await MediaLibrary.getAssetsAsync({
         first: 100,
+        album: selectedAlbum ?? undefined,
         mediaType: MediaLibrary.MediaType.photo,
-        sortBy: [[MediaLibrary.SortBy.creationTime, false]],
+        sortBy: [[MediaLibrary.SortBy.creationTime, sortOrder === 'newest']],
       });
       setAssets(result.assets);
+    } catch (e) {
+      console.log('Error loading photos:', e);
+    } finally {
+      setIsLoading(false);
     }
-    setIsLoading(false);
   };
 
   const triggerHaptic = (type: 'delete' | 'keep' | 'fave') => {
@@ -107,16 +131,13 @@ export function SwipeScreen({ onBack, swipesLeft, onSwipe, onCancelDelete, hapti
     triggerHaptic(action);
     setAssets(prev => prev.slice(1));
 
-    // Queue for deletion
     if (direction === 'left') {
       setToDelete(prev => [...prev, asset.id]);
     }
     
-    // Count is updated immediately (optimistic)
     onSwipe(action);
   };
 
-  // Handle back with batch delete confirmation
   const handleBack = async () => {
     if (toDelete.length > 0) {
       Alert.alert(
@@ -127,7 +148,6 @@ export function SwipeScreen({ onBack, swipesLeft, onSwipe, onCancelDelete, hapti
             text: 'Keep All',
             style: 'cancel',
             onPress: () => {
-              // Adjust the delete count since user cancelled
               onCancelDelete(toDelete.length);
               onBack();
             },
@@ -140,7 +160,6 @@ export function SwipeScreen({ onBack, swipesLeft, onSwipe, onCancelDelete, hapti
                 await MediaLibrary.deleteAssetsAsync(toDelete);
               } catch (e) {
                 console.log('Delete error:', e);
-                // If delete fails, adjust the count
                 onCancelDelete(toDelete.length);
               }
               onBack();
@@ -151,6 +170,15 @@ export function SwipeScreen({ onBack, swipesLeft, onSwipe, onCancelDelete, hapti
     } else {
       onBack();
     }
+  };
+
+  const handleSelectAlbum = (album: AlbumWithCover | null) => {
+    setSelectedAlbum(album);
+    setAssets([]);
+  };
+
+  const toggleSortOrder = () => {
+    setSortOrder(prev => prev === 'newest' ? 'oldest' : 'newest');
   };
 
   const panResponder = useMemo(() => {
@@ -210,6 +238,7 @@ export function SwipeScreen({ onBack, swipesLeft, onSwipe, onCancelDelete, hapti
   });
 
   const progress = ((CONFIG.FREE_DAILY_SWIPES - swipesLeft) / CONFIG.FREE_DAILY_SWIPES) * 100;
+  const albumName = selectedAlbum?.title ?? 'All Photos';
 
   return (
     <View style={[styles.container, { backgroundColor: t.bg, paddingTop: insets.top }]}>
@@ -218,25 +247,48 @@ export function SwipeScreen({ onBack, swipesLeft, onSwipe, onCancelDelete, hapti
         <TouchableOpacity onPress={handleBack} style={styles.backButton}>
           <Ionicons name="chevron-back" size={24} color={t.text} />
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: t.text }]}>Camera Roll</Text>
+        <TouchableOpacity 
+          style={styles.albumSelector}
+          onPress={() => setShowAlbumPicker(true)}
+        >
+          <Text style={[styles.headerTitle, { color: t.text }]} numberOfLines={1}>
+            {albumName}
+          </Text>
+          <Ionicons name="chevron-down" size={18} color={t.textMuted} />
+        </TouchableOpacity>
         {toDelete.length > 0 ? (
           <View style={[styles.trashBadge, { backgroundColor: t.error }]}>
             <Ionicons name="trash" size={14} color="#fff" />
             <Text style={styles.trashCount}>{toDelete.length}</Text>
           </View>
         ) : (
-          <View style={{ width: 32 }} />
+          <View style={{ width: 40 }} />
         )}
       </View>
 
-      {/* Progress */}
-      <View style={styles.progressContainer}>
-        <View style={styles.progressHeader}>
-          <Text style={[styles.progressLabel, { color: t.textMuted }]}>Today's session</Text>
-          <Text style={[styles.progressValue, { color: t.textSub }]}>{swipesLeft} swipes left</Text>
-        </View>
-        <View style={[styles.progressBar, { backgroundColor: t.surface }]}>
-          <View style={[styles.progressFill, { width: `${progress}%`, backgroundColor: t.terracotta }]} />
+      {/* Controls row */}
+      <View style={styles.controlsRow}>
+        <TouchableOpacity 
+          style={[styles.sortButton, { backgroundColor: t.surface }]}
+          onPress={toggleSortOrder}
+        >
+          <Ionicons 
+            name={sortOrder === 'newest' ? 'arrow-down' : 'arrow-up'} 
+            size={14} 
+            color={t.textSub} 
+          />
+          <Text style={[styles.sortText, { color: t.textSub }]}>
+            {sortOrder === 'newest' ? 'Newest first' : 'Oldest first'}
+          </Text>
+        </TouchableOpacity>
+        
+        <View style={styles.progressContainer}>
+          <Text style={[styles.progressValue, { color: t.textSub }]}>
+            {swipesLeft} swipes left
+          </Text>
+          <View style={[styles.progressBar, { backgroundColor: t.surface }]}>
+            <View style={[styles.progressFill, { width: `${progress}%`, backgroundColor: t.terracotta }]} />
+          </View>
         </View>
       </View>
 
@@ -255,6 +307,11 @@ export function SwipeScreen({ onBack, swipesLeft, onSwipe, onCancelDelete, hapti
           <View style={[styles.placeholder, { backgroundColor: t.surface }]}>
             <Ionicons name="checkmark-circle" size={48} color={t.success} />
             <Text style={{ color: t.text, marginTop: 16, fontWeight: '600' }}>All done! 🎉</Text>
+            <Text style={[styles.emptySubtext, { color: t.textMuted }]}>
+              {assets.length === 0 && !isLoading 
+                ? `No photos in ${albumName}`
+                : `You've reviewed all photos`}
+            </Text>
             {toDelete.length > 0 && (
               <TouchableOpacity 
                 style={[styles.deleteAllBtn, { backgroundColor: t.error }]}
@@ -264,6 +321,13 @@ export function SwipeScreen({ onBack, swipesLeft, onSwipe, onCancelDelete, hapti
                 <Text style={styles.deleteAllText}>Delete {toDelete.length} photos</Text>
               </TouchableOpacity>
             )}
+            <TouchableOpacity 
+              style={[styles.changeAlbumBtn, { backgroundColor: t.surface }]}
+              onPress={() => setShowAlbumPicker(true)}
+            >
+              <Ionicons name="images-outline" size={18} color={t.text} />
+              <Text style={[styles.changeAlbumText, { color: t.text }]}>Choose another album</Text>
+            </TouchableOpacity>
           </View>
         ) : (
           <View style={styles.deck}>
@@ -324,34 +388,58 @@ export function SwipeScreen({ onBack, swipesLeft, onSwipe, onCancelDelete, hapti
         <TouchableOpacity 
           onPress={() => handleButton('delete')} 
           disabled={!current || swipesLeft <= 0} 
-          style={[styles.btn, { backgroundColor: t.error }]}
+          style={[styles.btn, { backgroundColor: t.error, opacity: (!current || swipesLeft <= 0) ? 0.5 : 1 }]}
         >
           <Ionicons name="close" size={24} color="#fff" />
         </TouchableOpacity>
         <TouchableOpacity 
           onPress={() => handleButton('fave')} 
           disabled={!current || swipesLeft <= 0} 
-          style={[styles.btn, styles.btnMid, { backgroundColor: t.warning }]}
+          style={[styles.btn, styles.btnMid, { backgroundColor: t.warning, opacity: (!current || swipesLeft <= 0) ? 0.5 : 1 }]}
         >
           <Ionicons name="star" size={26} color="#fff" />
         </TouchableOpacity>
         <TouchableOpacity 
           onPress={() => handleButton('keep')} 
           disabled={!current || swipesLeft <= 0} 
-          style={[styles.btn, styles.btnLarge, { backgroundColor: t.success }]}
+          style={[styles.btn, styles.btnLarge, { backgroundColor: t.success, opacity: (!current || swipesLeft <= 0) ? 0.5 : 1 }]}
         >
           <Ionicons name="checkmark" size={32} color="#fff" />
         </TouchableOpacity>
       </View>
+
+      {/* Album Picker Modal */}
+      <AlbumPickerModal
+        visible={showAlbumPicker}
+        onClose={() => setShowAlbumPicker(false)}
+        onSelectAlbum={handleSelectAlbum}
+        selectedAlbumId={selectedAlbum?.id ?? null}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.lg, paddingBottom: spacing.xs },
+  header: { 
+    flexDirection: 'row', 
+    alignItems: 'center', 
+    paddingHorizontal: spacing.lg, 
+    paddingBottom: spacing.xs,
+  },
   backButton: { padding: 4 },
-  headerTitle: { flex: 1, textAlign: 'center', ...typography.titleMd },
+  albumSelector: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: spacing.md,
+  },
+  headerTitle: { 
+    ...typography.titleMd,
+    maxWidth: 200,
+  },
   trashBadge: { 
     flexDirection: 'row', 
     alignItems: 'center', 
@@ -362,15 +450,49 @@ const styles = StyleSheet.create({
   },
   trashCount: { color: '#fff', fontSize: 12, fontWeight: '700' },
   
-  progressContainer: { paddingHorizontal: spacing.lg, marginBottom: spacing.md },
-  progressHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: spacing.sm },
-  progressLabel: { fontSize: 12 },
+  controlsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    gap: spacing.md,
+  },
+  sortButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radius.md,
+  },
+  sortText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  progressContainer: {
+    flex: 1,
+    alignItems: 'flex-end',
+    gap: 4,
+  },
   progressValue: { fontSize: 12, fontWeight: '600' },
-  progressBar: { height: 3, borderRadius: 2, overflow: 'hidden' },
+  progressBar: { height: 3, borderRadius: 2, overflow: 'hidden', width: '100%', maxWidth: 120 },
   progressFill: { height: '100%', borderRadius: 2 },
   
   cardContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: spacing.lg },
-  placeholder: { width: CARD_WIDTH, height: CARD_HEIGHT, borderRadius: radius.xxl, justifyContent: 'center', alignItems: 'center' },
+  placeholder: { 
+    width: CARD_WIDTH, 
+    height: CARD_HEIGHT, 
+    borderRadius: radius.xxl, 
+    justifyContent: 'center', 
+    alignItems: 'center',
+    paddingHorizontal: spacing.xl,
+  },
+  emptySubtext: {
+    ...typography.bodySm,
+    marginTop: 4,
+    textAlign: 'center',
+  },
   
   deleteAllBtn: {
     flexDirection: 'row',
@@ -382,6 +504,17 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   deleteAllText: { color: '#fff', fontWeight: '700' },
+  
+  changeAlbumBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 12,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 12,
+  },
+  changeAlbumText: { fontWeight: '600' },
   
   deck: { width: CARD_WIDTH, height: CARD_HEIGHT },
   

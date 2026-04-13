@@ -1,0 +1,42 @@
+/**
+ * Pikpik App Configuration
+ */
+
+export const CONFIG = {
+  // Free tier limits
+  FREE_DAILY_SWIPES: 50,
+  
+  // Trash
+  TRASH_RETENTION_DAYS: 30,
+  
+  // Pro pricing
+  PRO_YEARLY_PRICE: '$24.99',
+  PRO_MONTHLY_EQUIV: '$2.08',
+  TRIAL_DAYS: 7,
+  
+  // Photo loading
+  PHOTOS_PER_BATCH: 20,
+  PRELOAD_AHEAD: 3,
+  
+  // Animation
+  SWIPE_THRESHOLD: 120,
+  SWIPE_VELOCITY_THRESHOLD: 500,
+  
+  // Storage keys
+  STORAGE_KEYS: {
+    ONBOARDING_COMPLETE: '@pikpik/onboarding_complete',
+    THEME: '@pikpik/theme',
+    DAILY_SWIPES: '@pikpik/daily_swipes',
+    LAST_SWIPE_DATE: '@pikpik/last_swipe_date',
+    DELETED_PHOTOS: '@pikpik/deleted_photos',
+    FAVED_PHOTOS: '@pikpik/faved_photos',
+    KEPT_PHOTOS: '@pikpik/kept_photos',
+  },
+} as const;
+
+export const BRAND = {
+  name: 'Pikpik',
+  tagline: 'Pick. Keep. Breathe.',
+  website: 'https://pikpik.app',
+  support: 'hello@pikpik.app',
+} as const;

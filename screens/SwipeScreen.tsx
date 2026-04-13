@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Dimensions, Animated, PanResponder } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Dimensions, Animated, PanResponder, Alert } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,17 +17,19 @@ const SWIPE_OUT_DURATION = 180;
 interface SwipeScreenProps {
   onBack: () => void;
   swipesLeft: number;
-  onSwipe: () => void;
+  onSwipe: (action: 'delete' | 'keep' | 'fave') => void;
+  onCancelDelete: (count: number) => void;
   hapticsEnabled?: boolean;
 }
 
-export function SwipeScreen({ onBack, swipesLeft, onSwipe, hapticsEnabled = true }: SwipeScreenProps) {
+export function SwipeScreen({ onBack, swipesLeft, onSwipe, onCancelDelete, hapticsEnabled = true }: SwipeScreenProps) {
   const t = colors.light;
   const insets = useSafeAreaInsets();
   
   const [assets, setAssets] = useState<MediaLibrary.Asset[]>([]);
   const [hasPermission, setHasPermission] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [toDelete, setToDelete] = useState<string[]>([]);
   
   const position = useRef(new Animated.ValueXY()).current;
   const swipingLock = useRef(false);
@@ -38,7 +40,6 @@ export function SwipeScreen({ onBack, swipesLeft, onSwipe, hapticsEnabled = true
     loadPhotos();
   }, []);
 
-  // Prefetch next few images
   useEffect(() => {
     if (assets.length > 1) {
       const toPreload = assets.slice(1, 5).map(a => a.uri);
@@ -96,22 +97,60 @@ export function SwipeScreen({ onBack, swipesLeft, onSwipe, hapticsEnabled = true
   };
 
   const onSwipeComplete = async (direction: 'left' | 'right' | 'up', asset: MediaLibrary.Asset) => {
-    // Reset position FIRST
     position.setValue({ x: 0, y: 0 });
     swipingLock.current = false;
 
-    // Haptic
-    triggerHaptic(direction === 'left' ? 'delete' : direction === 'right' ? 'keep' : 'fave');
+    const action: 'delete' | 'keep' | 'fave' = 
+      direction === 'left' ? 'delete' : 
+      direction === 'right' ? 'keep' : 'fave';
 
-    // Pop the card
+    triggerHaptic(action);
     setAssets(prev => prev.slice(1));
 
-    // Handle action
+    // Queue for deletion
     if (direction === 'left') {
-      MediaLibrary.deleteAssetsAsync([asset.id]).catch(() => {});
+      setToDelete(prev => [...prev, asset.id]);
     }
     
-    onSwipe();
+    // Count is updated immediately (optimistic)
+    onSwipe(action);
+  };
+
+  // Handle back with batch delete confirmation
+  const handleBack = async () => {
+    if (toDelete.length > 0) {
+      Alert.alert(
+        'Delete Photos',
+        `Delete ${toDelete.length} photo${toDelete.length > 1 ? 's' : ''} permanently?`,
+        [
+          {
+            text: 'Keep All',
+            style: 'cancel',
+            onPress: () => {
+              // Adjust the delete count since user cancelled
+              onCancelDelete(toDelete.length);
+              onBack();
+            },
+          },
+          {
+            text: `Delete ${toDelete.length}`,
+            style: 'destructive',
+            onPress: async () => {
+              try {
+                await MediaLibrary.deleteAssetsAsync(toDelete);
+              } catch (e) {
+                console.log('Delete error:', e);
+                // If delete fails, adjust the count
+                onCancelDelete(toDelete.length);
+              }
+              onBack();
+            },
+          },
+        ]
+      );
+    } else {
+      onBack();
+    }
   };
 
   const panResponder = useMemo(() => {
@@ -125,7 +164,6 @@ export function SwipeScreen({ onBack, swipesLeft, onSwipe, hapticsEnabled = true
       onPanResponderRelease: (_, g) => {
         if (!current || swipingLock.current) return;
 
-        // Up swipe = favourite
         if (g.dy < -90 && Math.abs(g.dx) < 80) {
           forceSwipe('up', current);
           return;
@@ -177,11 +215,18 @@ export function SwipeScreen({ onBack, swipesLeft, onSwipe, hapticsEnabled = true
     <View style={[styles.container, { backgroundColor: t.bg, paddingTop: insets.top }]}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={onBack} style={styles.backButton}>
+        <TouchableOpacity onPress={handleBack} style={styles.backButton}>
           <Ionicons name="chevron-back" size={24} color={t.text} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: t.text }]}>Camera Roll</Text>
-        <View style={{ width: 32 }} />
+        {toDelete.length > 0 ? (
+          <View style={[styles.trashBadge, { backgroundColor: t.error }]}>
+            <Ionicons name="trash" size={14} color="#fff" />
+            <Text style={styles.trashCount}>{toDelete.length}</Text>
+          </View>
+        ) : (
+          <View style={{ width: 32 }} />
+        )}
       </View>
 
       {/* Progress */}
@@ -210,6 +255,15 @@ export function SwipeScreen({ onBack, swipesLeft, onSwipe, hapticsEnabled = true
           <View style={[styles.placeholder, { backgroundColor: t.surface }]}>
             <Ionicons name="checkmark-circle" size={48} color={t.success} />
             <Text style={{ color: t.text, marginTop: 16, fontWeight: '600' }}>All done! 🎉</Text>
+            {toDelete.length > 0 && (
+              <TouchableOpacity 
+                style={[styles.deleteAllBtn, { backgroundColor: t.error }]}
+                onPress={handleBack}
+              >
+                <Ionicons name="trash" size={18} color="#fff" />
+                <Text style={styles.deleteAllText}>Delete {toDelete.length} photos</Text>
+              </TouchableOpacity>
+            )}
           </View>
         ) : (
           <View style={styles.deck}>
@@ -298,6 +352,15 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.lg, paddingBottom: spacing.xs },
   backButton: { padding: 4 },
   headerTitle: { flex: 1, textAlign: 'center', ...typography.titleMd },
+  trashBadge: { 
+    flexDirection: 'row', 
+    alignItems: 'center', 
+    gap: 4, 
+    paddingHorizontal: 8, 
+    paddingVertical: 4, 
+    borderRadius: 12,
+  },
+  trashCount: { color: '#fff', fontSize: 12, fontWeight: '700' },
   
   progressContainer: { paddingHorizontal: spacing.lg, marginBottom: spacing.md },
   progressHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: spacing.sm },
@@ -308,6 +371,17 @@ const styles = StyleSheet.create({
   
   cardContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: spacing.lg },
   placeholder: { width: CARD_WIDTH, height: CARD_HEIGHT, borderRadius: radius.xxl, justifyContent: 'center', alignItems: 'center' },
+  
+  deleteAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 20,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 12,
+  },
+  deleteAllText: { color: '#fff', fontWeight: '700' },
   
   deck: { width: CARD_WIDTH, height: CARD_HEIGHT },
   

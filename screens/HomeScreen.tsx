@@ -10,11 +10,21 @@ import { BRAND } from '../constants/config';
 interface HomeScreenProps {
   onStartSwipe: () => void;
   swipesLeft: number;
+  totalDeleted: number;
+  totalKept: number;
+  totalFaved: number;
 }
 
-export function HomeScreen({ onStartSwipe, swipesLeft }: HomeScreenProps) {
+export function HomeScreen({ 
+  onStartSwipe, 
+  swipesLeft,
+  totalDeleted,
+  totalKept,
+  totalFaved,
+}: HomeScreenProps) {
   const t = colors.light;
   const insets = useSafeAreaInsets();
+  const totalProcessed = totalDeleted + totalKept + totalFaved;
 
   return (
     <View style={[styles.container, { backgroundColor: t.bg, paddingTop: insets.top }]}>
@@ -25,21 +35,24 @@ export function HomeScreen({ onStartSwipe, swipesLeft }: HomeScreenProps) {
             <Text style={[styles.title, { color: t.text }]}>{BRAND.name}</Text>
           </View>
           <Text style={[styles.subtitle, { color: t.textSub }]}>
-            Your camera roll awaits
+            {totalProcessed > 0 
+              ? `${totalProcessed.toLocaleString()} photos processed`
+              : 'Your camera roll awaits'
+            }
           </Text>
         </View>
 
         <View style={styles.statsRow}>
           <View style={[styles.statCard, { backgroundColor: t.surface }]}>
-            <Text style={[styles.statValue, { color: t.error }]}>0</Text>
+            <Text style={[styles.statValue, { color: t.error }]}>{totalDeleted}</Text>
             <Text style={[styles.statLabel, { color: t.textMuted }]}>Deleted</Text>
           </View>
           <View style={[styles.statCard, { backgroundColor: t.surface }]}>
-            <Text style={[styles.statValue, { color: t.success }]}>0</Text>
+            <Text style={[styles.statValue, { color: t.success }]}>{totalKept}</Text>
             <Text style={[styles.statLabel, { color: t.textMuted }]}>Kept</Text>
           </View>
           <View style={[styles.statCard, { backgroundColor: t.surface }]}>
-            <Text style={[styles.statValue, { color: t.warning }]}>0</Text>
+            <Text style={[styles.statValue, { color: t.warning }]}>{totalFaved}</Text>
             <Text style={[styles.statLabel, { color: t.textMuted }]}>Faves</Text>
           </View>
         </View>
@@ -58,15 +71,42 @@ export function HomeScreen({ onStartSwipe, swipesLeft }: HomeScreenProps) {
           </LinearGradient>
         </TouchableOpacity>
 
-        <View style={styles.emptyState}>
-          <View style={[styles.emptyIcon, { backgroundColor: t.surface }]}>
-            <Ionicons name="images-outline" size={48} color={t.textMuted} />
+        {totalProcessed === 0 ? (
+          <View style={styles.emptyState}>
+            <View style={[styles.emptyIcon, { backgroundColor: t.surface }]}>
+              <Ionicons name="images-outline" size={48} color={t.textMuted} />
+            </View>
+            <Text style={[styles.emptyTitle, { color: t.text }]}>No activity yet</Text>
+            <Text style={[styles.emptySubtitle, { color: t.textSub }]}>
+              Start swiping to see your progress here
+            </Text>
           </View>
-          <Text style={[styles.emptyTitle, { color: t.text }]}>No activity yet</Text>
-          <Text style={[styles.emptySubtitle, { color: t.textSub }]}>
-            Start swiping to see your progress here
-          </Text>
-        </View>
+        ) : (
+          <View style={styles.motivationCard}>
+            <View style={[styles.motivationBg, { backgroundColor: t.surface }]}>
+              <Text style={styles.motivationEmoji}>
+                {totalDeleted >= 100 ? '🔥' : totalDeleted >= 50 ? '💪' : totalDeleted >= 10 ? '✨' : '🌱'}
+              </Text>
+              <Text style={[styles.motivationTitle, { color: t.text }]}>
+                {totalDeleted >= 100 
+                  ? 'Storage warrior!' 
+                  : totalDeleted >= 50 
+                  ? 'Great progress!' 
+                  : totalDeleted >= 10 
+                  ? 'Nice start!' 
+                  : 'Keep going!'}
+              </Text>
+              <Text style={[styles.motivationSubtitle, { color: t.textSub }]}>
+                {totalDeleted >= 100
+                  ? `You've freed up space by deleting ${totalDeleted} photos`
+                  : totalDeleted >= 50
+                  ? `${totalDeleted} photos deleted, ${100 - totalDeleted} more to hit 100!`
+                  : `Every photo deleted is space reclaimed`
+                }
+              </Text>
+            </View>
+          </View>
+        )}
       </ScrollView>
     </View>
   );
@@ -153,6 +193,26 @@ const styles = StyleSheet.create({
   },
   emptySubtitle: {
     ...typography.body,
+    textAlign: 'center',
+  },
+  motivationCard: {
+    marginTop: spacing.md,
+  },
+  motivationBg: {
+    borderRadius: radius.xl,
+    padding: spacing.lg,
+    alignItems: 'center',
+  },
+  motivationEmoji: {
+    fontSize: 40,
+    marginBottom: spacing.sm,
+  },
+  motivationTitle: {
+    ...typography.titleLg,
+    marginBottom: spacing.xxs,
+  },
+  motivationSubtitle: {
+    ...typography.bodySm,
     textAlign: 'center',
   },
 });

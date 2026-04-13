@@ -9,8 +9,9 @@ import { SplashScreen } from './screens/SplashScreen';
 import { OnboardingScreen } from './screens/OnboardingScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { SwipeScreen } from './screens/SwipeScreen';
+import { SettingsScreen } from './screens/SettingsScreen';
 
-type Screen = 'splash' | 'onboarding' | 'home' | 'swipe';
+type Screen = 'splash' | 'onboarding' | 'home' | 'swipe' | 'settings';
 
 const STORAGE_KEYS = {
   ONBOARDING_COMPLETE: '@pikpik/onboarding_complete',
@@ -34,7 +35,6 @@ export default function App() {
   const [onboardingComplete, setOnboardingComplete] = useState(false);
   const [hapticsEnabled, setHapticsEnabled] = useState(true);
 
-  // Load persisted state on mount
   useEffect(() => {
     loadPersistedState();
   }, []);
@@ -59,12 +59,10 @@ export default function App() {
         AsyncStorage.getItem(STORAGE_KEYS.HAPTICS_ENABLED),
       ]);
 
-      // Check if it's a new day - reset swipes if so
       const today = new Date().toDateString();
       const lastDate = savedLastDate || '';
       
       if (lastDate !== today) {
-        // New day - reset swipes
         setSwipesLeft(CONFIG.FREE_DAILY_SWIPES);
         await AsyncStorage.setItem(STORAGE_KEYS.SWIPES_LEFT, String(CONFIG.FREE_DAILY_SWIPES));
         await AsyncStorage.setItem(STORAGE_KEYS.LAST_SWIPE_DATE, today);
@@ -91,13 +89,11 @@ export default function App() {
   }, []);
 
   const handleSwipe = useCallback(async (action: 'delete' | 'keep' | 'fave') => {
-    // Update swipes left
     const newSwipesLeft = Math.max(0, swipesLeft - 1);
     setSwipesLeft(newSwipesLeft);
     await AsyncStorage.setItem(STORAGE_KEYS.SWIPES_LEFT, String(newSwipesLeft));
     await AsyncStorage.setItem(STORAGE_KEYS.LAST_SWIPE_DATE, new Date().toDateString());
 
-    // Update totals immediately (optimistic)
     if (action === 'delete') {
       const newTotal = totalDeleted + 1;
       setTotalDeleted(newTotal);
@@ -113,7 +109,6 @@ export default function App() {
     }
   }, [swipesLeft, totalDeleted, totalKept, totalFaved]);
 
-  // Adjust delete count if user cancels batch delete
   const adjustDeleteCount = useCallback(async (cancelledCount: number) => {
     if (cancelledCount <= 0) return;
     
@@ -121,6 +116,22 @@ export default function App() {
     setTotalDeleted(newTotal);
     await AsyncStorage.setItem(STORAGE_KEYS.TOTAL_DELETED, String(newTotal));
   }, [totalDeleted]);
+
+  const handleToggleHaptics = useCallback(async (enabled: boolean) => {
+    setHapticsEnabled(enabled);
+    await AsyncStorage.setItem(STORAGE_KEYS.HAPTICS_ENABLED, String(enabled));
+  }, []);
+
+  const handleResetStats = useCallback(async () => {
+    setTotalDeleted(0);
+    setTotalKept(0);
+    setTotalFaved(0);
+    await Promise.all([
+      AsyncStorage.setItem(STORAGE_KEYS.TOTAL_DELETED, '0'),
+      AsyncStorage.setItem(STORAGE_KEYS.TOTAL_KEPT, '0'),
+      AsyncStorage.setItem(STORAGE_KEYS.TOTAL_FAVED, '0'),
+    ]);
+  }, []);
 
   const handleSplashComplete = useCallback(() => {
     if (onboardingComplete) {
@@ -130,7 +141,6 @@ export default function App() {
     }
   }, [onboardingComplete]);
 
-  // Don't render until state is loaded
   if (!isReady) {
     return null;
   }
@@ -158,6 +168,7 @@ export default function App() {
           {screen === 'home' && (
             <HomeScreen 
               onStartSwipe={() => setScreen('swipe')}
+              onOpenSettings={() => setScreen('settings')}
               swipesLeft={swipesLeft}
               totalDeleted={totalDeleted}
               totalKept={totalKept}
@@ -171,6 +182,17 @@ export default function App() {
               onSwipe={handleSwipe}
               onCancelDelete={adjustDeleteCount}
               hapticsEnabled={hapticsEnabled}
+            />
+          )}
+          {screen === 'settings' && (
+            <SettingsScreen
+              onBack={() => setScreen('home')}
+              hapticsEnabled={hapticsEnabled}
+              onToggleHaptics={handleToggleHaptics}
+              onResetStats={handleResetStats}
+              totalDeleted={totalDeleted}
+              totalKept={totalKept}
+              totalFaved={totalFaved}
             />
           )}
         </AppProvider>

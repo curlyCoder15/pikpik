@@ -9,6 +9,7 @@ import { BRAND } from '../constants/config';
 
 interface HomeScreenProps {
   onStartSwipe: () => void;
+  onOpenSettings: () => void;
   swipesLeft: number;
   totalDeleted: number;
   totalKept: number;
@@ -16,7 +17,8 @@ interface HomeScreenProps {
 }
 
 export function HomeScreen({ 
-  onStartSwipe, 
+  onStartSwipe,
+  onOpenSettings,
   swipesLeft,
   totalDeleted,
   totalKept,
@@ -34,13 +36,17 @@ export function HomeScreen({
             <PickHeartLogo size={32} darkMode={false} />
             <Text style={[styles.title, { color: t.text }]}>{BRAND.name}</Text>
           </View>
-          <Text style={[styles.subtitle, { color: t.textSub }]}>
-            {totalProcessed > 0 
-              ? `${totalProcessed.toLocaleString()} photos processed`
-              : 'Your camera roll awaits'
-            }
-          </Text>
+          <TouchableOpacity onPress={onOpenSettings} style={styles.settingsButton}>
+            <Ionicons name="settings-outline" size={24} color={t.textMuted} />
+          </TouchableOpacity>
         </View>
+        
+        <Text style={[styles.subtitle, { color: t.textSub }]}>
+          {totalProcessed > 0 
+            ? `${totalProcessed.toLocaleString()} photos processed`
+            : 'Your camera roll awaits'
+          }
+        </Text>
 
         <View style={styles.statsRow}>
           <View style={[styles.statCard, { backgroundColor: t.surface }]}>
@@ -74,11 +80,11 @@ export function HomeScreen({
         {totalProcessed === 0 ? (
           <View style={styles.emptyState}>
             <View style={[styles.emptyIcon, { backgroundColor: t.surface }]}>
-              <Ionicons name="images-outline" size={48} color={t.textMuted} />
+              <Ionicons name="sparkles-outline" size={48} color={t.textMuted} />
             </View>
-            <Text style={[styles.emptyTitle, { color: t.text }]}>No activity yet</Text>
+            <Text style={[styles.emptyTitle, { color: t.text }]}>Ready to declutter?</Text>
             <Text style={[styles.emptySubtitle, { color: t.textSub }]}>
-              Start swiping to see your progress here
+              Swipe left to delete, right to keep, up to favorite
             </Text>
           </View>
         ) : (
@@ -124,7 +130,9 @@ const styles = StyleSheet.create({
     paddingBottom: 100,
   },
   header: {
-    marginBottom: spacing.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     marginTop: spacing.sm,
   },
   logoRow: {
@@ -135,9 +143,13 @@ const styles = StyleSheet.create({
   title: {
     ...typography.displayMd,
   },
+  settingsButton: {
+    padding: spacing.xs,
+  },
   subtitle: {
     ...typography.bodySm,
     marginTop: 2,
+    marginBottom: spacing.lg,
   },
   statsRow: {
     flexDirection: 'row',
@@ -177,7 +189,7 @@ const styles = StyleSheet.create({
   },
   emptyState: {
     alignItems: 'center',
-    paddingTop: spacing.xxxl,
+    paddingTop: spacing.xl,
   },
   emptyIcon: {
     width: 100,

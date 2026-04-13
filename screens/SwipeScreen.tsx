@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Image, Dimensions, Animated, PanResponder } from 'react-native';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Dimensions, Animated, PanResponder } from 'react-native';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as MediaLibrary from 'expo-media-library';
@@ -9,217 +10,168 @@ import { CONFIG } from '../constants/config';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const CARD_WIDTH = SCREEN_WIDTH - 48;
-const SWIPE_THRESHOLD = 100;
-
-interface PhotoWithUri extends MediaLibrary.Asset {
-  localUri?: string;
-}
+const CARD_HEIGHT = CARD_WIDTH * (4 / 3);
+const SWIPE_THRESHOLD = SCREEN_WIDTH * 0.22;
+const SWIPE_OUT_DURATION = 180;
 
 interface SwipeScreenProps {
   onBack: () => void;
   swipesLeft: number;
   onSwipe: () => void;
+  hapticsEnabled?: boolean;
 }
 
-export function SwipeScreen({ onBack, swipesLeft, onSwipe }: SwipeScreenProps) {
+export function SwipeScreen({ onBack, swipesLeft, onSwipe, hapticsEnabled = true }: SwipeScreenProps) {
   const t = colors.light;
   const insets = useSafeAreaInsets();
-  const [photos, setPhotos] = useState<PhotoWithUri[]>([]);
-  const [currentIndex, setCurrentIndex] = useState(0);
+  
+  const [assets, setAssets] = useState<MediaLibrary.Asset[]>([]);
   const [hasPermission, setHasPermission] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const [isAnimating, setIsAnimating] = useState(false);
-
+  
   const position = useRef(new Animated.ValueXY()).current;
-  const currentIndexRef = useRef(currentIndex);
+  const swipingLock = useRef(false);
   
-  // Keep ref in sync
-  useEffect(() => {
-    currentIndexRef.current = currentIndex;
-  }, [currentIndex]);
-
-  const rotation = position.x.interpolate({
-    inputRange: [-SCREEN_WIDTH / 2, 0, SCREEN_WIDTH / 2],
-    outputRange: ['-12deg', '0deg', '12deg'],
-    extrapolate: 'clamp',
-  });
-
-  const deleteOpacity = position.x.interpolate({
-    inputRange: [-SWIPE_THRESHOLD, 0],
-    outputRange: [1, 0],
-    extrapolate: 'clamp',
-  });
-  
-  const keepOpacity = position.x.interpolate({
-    inputRange: [0, SWIPE_THRESHOLD],
-    outputRange: [0, 1],
-    extrapolate: 'clamp',
-  });
-  
-  const faveOpacity = position.y.interpolate({
-    inputRange: [-SWIPE_THRESHOLD, 0],
-    outputRange: [1, 0],
-    extrapolate: 'clamp',
-  });
-
-  const nextCardScale = Animated.add(
-    0.92,
-    Animated.multiply(
-      Animated.add(
-        position.x.interpolate({
-          inputRange: [-SWIPE_THRESHOLD, 0, SWIPE_THRESHOLD],
-          outputRange: [0.08, 0, 0.08],
-          extrapolate: 'clamp',
-        }),
-        position.y.interpolate({
-          inputRange: [-SWIPE_THRESHOLD, 0],
-          outputRange: [0.08, 0],
-          extrapolate: 'clamp',
-        })
-      ),
-      1
-    )
-  );
-
-  const handleSwipeComplete = async (action: 'delete' | 'keep' | 'fave') => {
-    const photo = photos[currentIndexRef.current];
-    if (!photo) return;
-
-    if (action === 'delete') {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      try {
-        await MediaLibrary.deleteAssetsAsync([photo.id]);
-      } catch (e) {
-        console.log('Delete error:', e);
-      }
-    } else if (action === 'keep') {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-    } else {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    }
-
-    setCurrentIndex(prev => prev + 1);
-    position.setValue({ x: 0, y: 0 });
-    setIsAnimating(false);
-    onSwipe();
-  };
-
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => !isAnimating,
-      onMoveShouldSetPanResponder: (_, gesture) => {
-        return !isAnimating && (Math.abs(gesture.dx) > 5 || Math.abs(gesture.dy) > 5);
-      },
-      onPanResponderGrant: () => {
-        position.setOffset({ x: 0, y: 0 });
-      },
-      onPanResponderMove: Animated.event(
-        [null, { dx: position.x, dy: position.y }],
-        { useNativeDriver: false }
-      ),
-      onPanResponderRelease: (_, gesture) => {
-        position.flattenOffset();
-        
-        // Swipe up - Fave
-        if (gesture.dy < -SWIPE_THRESHOLD && Math.abs(gesture.dy) > Math.abs(gesture.dx)) {
-          setIsAnimating(true);
-          Animated.timing(position, {
-            toValue: { x: 0, y: -SCREEN_HEIGHT },
-            duration: 250,
-            useNativeDriver: false,
-          }).start(() => handleSwipeComplete('fave'));
-          return;
-        }
-        
-        // Swipe left - Delete
-        if (gesture.dx < -SWIPE_THRESHOLD) {
-          setIsAnimating(true);
-          Animated.timing(position, {
-            toValue: { x: -SCREEN_WIDTH * 1.5, y: gesture.dy },
-            duration: 250,
-            useNativeDriver: false,
-          }).start(() => handleSwipeComplete('delete'));
-          return;
-        }
-        
-        // Swipe right - Keep
-        if (gesture.dx > SWIPE_THRESHOLD) {
-          setIsAnimating(true);
-          Animated.timing(position, {
-            toValue: { x: SCREEN_WIDTH * 1.5, y: gesture.dy },
-            duration: 250,
-            useNativeDriver: false,
-          }).start(() => handleSwipeComplete('keep'));
-          return;
-        }
-        
-        // Snap back
-        Animated.spring(position, {
-          toValue: { x: 0, y: 0 },
-          friction: 6,
-          tension: 80,
-          useNativeDriver: false,
-        }).start();
-      },
-    })
-  ).current;
+  const current = assets[0] ?? null;
 
   useEffect(() => {
     loadPhotos();
   }, []);
 
+  // Prefetch next few images
+  useEffect(() => {
+    if (assets.length > 1) {
+      const toPreload = assets.slice(1, 5).map(a => a.uri);
+      Image.prefetch(toPreload);
+    }
+  }, [assets]);
+
   const loadPhotos = async () => {
     const { status } = await MediaLibrary.requestPermissionsAsync();
     setHasPermission(status === 'granted');
-
+    
     if (status === 'granted') {
       const result = await MediaLibrary.getAssetsAsync({
+        first: 100,
         mediaType: MediaLibrary.MediaType.photo,
-        first: 50,
         sortBy: [[MediaLibrary.SortBy.creationTime, false]],
       });
-      
-      const photosWithUri = await Promise.all(
-        result.assets.map(async (asset) => {
-          const assetInfo = await MediaLibrary.getAssetInfoAsync(asset.id);
-          return {
-            ...asset,
-            localUri: assetInfo.localUri,
-          };
-        })
-      );
-      
-      setPhotos(photosWithUri);
+      setAssets(result.assets);
     }
     setIsLoading(false);
   };
 
-  const currentPhoto = photos[currentIndex];
-  const nextPhoto = photos[currentIndex + 1];
+  const triggerHaptic = (type: 'delete' | 'keep' | 'fave') => {
+    if (!hapticsEnabled) return;
+    Haptics.impactAsync(
+      type === 'delete' ? Haptics.ImpactFeedbackStyle.Medium :
+      type === 'keep' ? Haptics.ImpactFeedbackStyle.Heavy :
+      Haptics.ImpactFeedbackStyle.Light
+    );
+  };
 
-  const handleButtonPress = (action: 'delete' | 'keep' | 'fave') => {
-    if (!currentPhoto || swipesLeft <= 0 || isAnimating) return;
+  const resetPosition = () => {
+    Animated.spring(position, {
+      toValue: { x: 0, y: 0 },
+      useNativeDriver: false,
+      friction: 7,
+    }).start();
+  };
 
-    setIsAnimating(true);
+  const forceSwipe = (direction: 'left' | 'right' | 'up', asset: MediaLibrary.Asset) => {
+    if (!asset || swipingLock.current) return;
     
-    const toValue = 
-      action === 'delete' ? { x: -SCREEN_WIDTH * 1.5, y: 0 } :
-      action === 'keep' ? { x: SCREEN_WIDTH * 1.5, y: 0 } :
-      { x: 0, y: -SCREEN_HEIGHT };
+    swipingLock.current = true;
+
+    let toValue = { x: 0, y: 0 };
+    if (direction === 'right') toValue = { x: SCREEN_WIDTH, y: 0 };
+    if (direction === 'left') toValue = { x: -SCREEN_WIDTH, y: 0 };
+    if (direction === 'up') toValue = { x: 0, y: -SCREEN_HEIGHT * 0.5 };
 
     Animated.timing(position, {
       toValue,
-      duration: 250,
+      duration: SWIPE_OUT_DURATION,
       useNativeDriver: false,
-    }).start(() => handleSwipeComplete(action));
+    }).start(() => onSwipeComplete(direction, asset));
   };
+
+  const onSwipeComplete = async (direction: 'left' | 'right' | 'up', asset: MediaLibrary.Asset) => {
+    // Reset position FIRST
+    position.setValue({ x: 0, y: 0 });
+    swipingLock.current = false;
+
+    // Haptic
+    triggerHaptic(direction === 'left' ? 'delete' : direction === 'right' ? 'keep' : 'fave');
+
+    // Pop the card
+    setAssets(prev => prev.slice(1));
+
+    // Handle action
+    if (direction === 'left') {
+      MediaLibrary.deleteAssetsAsync([asset.id]).catch(() => {});
+    }
+    
+    onSwipe();
+  };
+
+  const panResponder = useMemo(() => {
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => !!current && !swipingLock.current,
+      onMoveShouldSetPanResponder: () => !!current && !swipingLock.current,
+      onPanResponderMove: (_, g) => {
+        if (!current) return;
+        position.setValue({ x: g.dx, y: g.dy });
+      },
+      onPanResponderRelease: (_, g) => {
+        if (!current || swipingLock.current) return;
+
+        // Up swipe = favourite
+        if (g.dy < -90 && Math.abs(g.dx) < 80) {
+          forceSwipe('up', current);
+          return;
+        }
+
+        if (g.dx > SWIPE_THRESHOLD) {
+          forceSwipe('right', current);
+        } else if (g.dx < -SWIPE_THRESHOLD) {
+          forceSwipe('left', current);
+        } else {
+          resetPosition();
+        }
+      },
+    });
+  }, [current]);
+
+  const handleButton = (action: 'delete' | 'keep' | 'fave') => {
+    if (!current || swipesLeft <= 0) return;
+    forceSwipe(action === 'delete' ? 'left' : action === 'keep' ? 'right' : 'up', current);
+  };
+
+  const rotation = position.x.interpolate({
+    inputRange: [-SCREEN_WIDTH / 2, 0, SCREEN_WIDTH / 2],
+    outputRange: ['-10deg', '0deg', '10deg'],
+    extrapolate: 'clamp',
+  });
+
+  const deleteOpacity = position.x.interpolate({
+    inputRange: [-SCREEN_WIDTH * 0.18, 0],
+    outputRange: [1, 0],
+    extrapolate: 'clamp',
+  });
+  
+  const keepOpacity = position.x.interpolate({
+    inputRange: [0, SCREEN_WIDTH * 0.18],
+    outputRange: [0, 1],
+    extrapolate: 'clamp',
+  });
+  
+  const faveOpacity = position.y.interpolate({
+    inputRange: [-120, -40],
+    outputRange: [1, 0],
+    extrapolate: 'clamp',
+  });
 
   const progress = ((CONFIG.FREE_DAILY_SWIPES - swipesLeft) / CONFIG.FREE_DAILY_SWIPES) * 100;
-
-  const getPhotoUri = (photo: PhotoWithUri | undefined) => {
-    if (!photo) return undefined;
-    return photo.localUri || photo.uri;
-  };
 
   return (
     <View style={[styles.container, { backgroundColor: t.bg, paddingTop: insets.top }]}>
@@ -229,7 +181,7 @@ export function SwipeScreen({ onBack, swipesLeft, onSwipe }: SwipeScreenProps) {
           <Ionicons name="chevron-back" size={24} color={t.text} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: t.text }]}>Camera Roll</Text>
-        <View style={styles.headerRight} />
+        <View style={{ width: 32 }} />
       </View>
 
       {/* Progress */}
@@ -243,116 +195,96 @@ export function SwipeScreen({ onBack, swipesLeft, onSwipe }: SwipeScreenProps) {
         </View>
       </View>
 
-      {/* Photo Card */}
+      {/* Card */}
       <View style={styles.cardContainer}>
         {isLoading ? (
-          <View style={[styles.card, { backgroundColor: t.surface }]}>
-            <Text style={{ color: t.textMuted }}>Loading photos...</Text>
+          <View style={[styles.placeholder, { backgroundColor: t.surface }]}>
+            <Text style={{ color: t.textMuted }}>Loading...</Text>
           </View>
         ) : !hasPermission ? (
-          <View style={[styles.card, { backgroundColor: t.surface }]}>
+          <View style={[styles.placeholder, { backgroundColor: t.surface }]}>
             <Ionicons name="lock-closed" size={48} color={t.textMuted} />
             <Text style={{ color: t.textMuted, marginTop: 16 }}>Photo access required</Text>
           </View>
-        ) : !currentPhoto ? (
-          <View style={[styles.card, { backgroundColor: t.surface }]}>
+        ) : !current ? (
+          <View style={[styles.placeholder, { backgroundColor: t.surface }]}>
             <Ionicons name="checkmark-circle" size={48} color={t.success} />
-            <Text style={{ color: t.text, marginTop: 16, fontWeight: '600' }}>All done!</Text>
+            <Text style={{ color: t.text, marginTop: 16, fontWeight: '600' }}>All done! 🎉</Text>
           </View>
         ) : (
-          <View style={styles.cardStack}>
-            {/* Next card behind */}
-            {nextPhoto && (
-              <Animated.View style={[
-                styles.cardBehind, 
-                { backgroundColor: t.surface, transform: [{ scale: nextCardScale }] }
-              ]}>
-                <Image source={{ uri: getPhotoUri(nextPhoto) }} style={styles.image} />
-              </Animated.View>
-            )}
-            
-            {/* Current draggable card */}
-            <Animated.View 
+          <View style={styles.deck}>
+            {/* Badges */}
+            <Animated.View style={[styles.badge, styles.badgeLeft, { opacity: deleteOpacity }]}>
+              <Text style={styles.badgeText}>DELETE</Text>
+            </Animated.View>
+            <Animated.View style={[styles.badge, styles.badgeRight, { opacity: keepOpacity }]}>
+              <Text style={styles.badgeText}>KEEP</Text>
+            </Animated.View>
+            <Animated.View style={[styles.badge, styles.badgeTop, { opacity: faveOpacity }]}>
+              <Text style={styles.badgeText}>FAV ⭐</Text>
+            </Animated.View>
+
+            {/* Card */}
+            <Animated.View
               style={[
-                styles.card, 
-                { 
-                  backgroundColor: '#000',
+                styles.card,
+                {
                   transform: [
                     { translateX: position.x },
                     { translateY: position.y },
                     { rotate: rotation },
                   ],
-                }
+                },
               ]}
               {...panResponder.panHandlers}
             >
-              <Image source={{ uri: getPhotoUri(currentPhoto) }} style={styles.image} />
-              
-              {/* Photo info */}
+              <Image
+                source={{ uri: current.uri }}
+                style={styles.image}
+                contentFit="cover"
+                cachePolicy="memory-disk"
+              />
               <View style={styles.photoInfo}>
                 <Text style={styles.photoDate}>
-                  {new Date(currentPhoto.creationTime).toLocaleDateString('en-US', {
+                  {new Date(current.creationTime).toLocaleDateString('en-US', {
                     month: 'short',
                     day: 'numeric',
                     year: 'numeric',
                   })}
                 </Text>
               </View>
-
-              {/* Delete overlay */}
-              <Animated.View style={[styles.overlay, { backgroundColor: 'rgba(204, 68, 34, 0.3)', opacity: deleteOpacity }]}>
-                <View style={[styles.badge, { backgroundColor: t.error }]}>
-                  <Text style={styles.badgeText}>DELETE</Text>
-                </View>
-              </Animated.View>
-
-              {/* Keep overlay */}
-              <Animated.View style={[styles.overlay, { backgroundColor: 'rgba(61, 139, 90, 0.3)', opacity: keepOpacity }]}>
-                <View style={[styles.badge, { backgroundColor: t.success }]}>
-                  <Text style={styles.badgeText}>KEEP</Text>
-                </View>
-              </Animated.View>
-
-              {/* Fave overlay */}
-              <Animated.View style={[styles.overlay, { backgroundColor: 'rgba(232, 160, 48, 0.3)', opacity: faveOpacity }]}>
-                <View style={[styles.badge, { backgroundColor: t.warning }]}>
-                  <Text style={styles.badgeText}>FAVE ⭐</Text>
-                </View>
-              </Animated.View>
             </Animated.View>
           </View>
         )}
       </View>
 
-      {/* Swipe hints */}
+      {/* Hints */}
       <View style={styles.hints}>
         <Text style={[styles.hintText, { color: t.error }]}>← Delete</Text>
         <Text style={[styles.hintText, { color: t.warning }]}>↑ Fave</Text>
         <Text style={[styles.hintText, { color: t.success }]}>Keep →</Text>
       </View>
 
-      {/* Action Buttons */}
+      {/* Buttons */}
       <View style={styles.actions}>
-        <TouchableOpacity
-          onPress={() => handleButtonPress('delete')}
-          disabled={!currentPhoto || swipesLeft <= 0 || isAnimating}
-          style={[styles.actionButton, styles.deleteButton, { backgroundColor: t.error }]}
+        <TouchableOpacity 
+          onPress={() => handleButton('delete')} 
+          disabled={!current || swipesLeft <= 0} 
+          style={[styles.btn, { backgroundColor: t.error }]}
         >
           <Ionicons name="close" size={24} color="#fff" />
         </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={() => handleButtonPress('fave')}
-          disabled={!currentPhoto || swipesLeft <= 0 || isAnimating}
-          style={[styles.actionButton, styles.faveButton, { backgroundColor: t.warning }]}
+        <TouchableOpacity 
+          onPress={() => handleButton('fave')} 
+          disabled={!current || swipesLeft <= 0} 
+          style={[styles.btn, styles.btnMid, { backgroundColor: t.warning }]}
         >
           <Ionicons name="star" size={26} color="#fff" />
         </TouchableOpacity>
-
-        <TouchableOpacity
-          onPress={() => handleButtonPress('keep')}
-          disabled={!currentPhoto || swipesLeft <= 0 || isAnimating}
-          style={[styles.actionButton, styles.keepButton, { backgroundColor: t.success }]}
+        <TouchableOpacity 
+          onPress={() => handleButton('keep')} 
+          disabled={!current || swipesLeft <= 0} 
+          style={[styles.btn, styles.btnLarge, { backgroundColor: t.success }]}
         >
           <Ionicons name="checkmark" size={32} color="#fff" />
         </TouchableOpacity>
@@ -362,151 +294,59 @@ export function SwipeScreen({ onBack, swipesLeft, onSwipe }: SwipeScreenProps) {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xs,
-  },
-  backButton: {
-    padding: 4,
-  },
-  headerTitle: {
-    flex: 1,
-    textAlign: 'center',
-    ...typography.titleMd,
-  },
-  headerRight: {
-    width: 32,
-  },
-  progressContainer: {
-    paddingHorizontal: spacing.lg,
-    marginBottom: spacing.md,
-  },
-  progressHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: spacing.sm,
-  },
-  progressLabel: {
-    fontSize: 12,
-  },
-  progressValue: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  progressBar: {
-    height: 3,
-    borderRadius: 2,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: 2,
-  },
-  cardContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  cardStack: {
-    width: CARD_WIDTH,
-    aspectRatio: 3 / 4,
-    alignItems: 'center',
-  },
+  container: { flex: 1 },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.lg, paddingBottom: spacing.xs },
+  backButton: { padding: 4 },
+  headerTitle: { flex: 1, textAlign: 'center', ...typography.titleMd },
+  
+  progressContainer: { paddingHorizontal: spacing.lg, marginBottom: spacing.md },
+  progressHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: spacing.sm },
+  progressLabel: { fontSize: 12 },
+  progressValue: { fontSize: 12, fontWeight: '600' },
+  progressBar: { height: 3, borderRadius: 2, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 2 },
+  
+  cardContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: spacing.lg },
+  placeholder: { width: CARD_WIDTH, height: CARD_HEIGHT, borderRadius: radius.xxl, justifyContent: 'center', alignItems: 'center' },
+  
+  deck: { width: CARD_WIDTH, height: CARD_HEIGHT },
+  
   card: {
-    position: 'absolute',
     width: CARD_WIDTH,
-    aspectRatio: 3 / 4,
+    height: CARD_HEIGHT,
     borderRadius: radius.xxl,
     overflow: 'hidden',
-    justifyContent: 'center',
-    alignItems: 'center',
+    backgroundColor: '#000',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.25,
     shadowRadius: 16,
     elevation: 10,
   },
-  cardBehind: {
-    position: 'absolute',
-    width: CARD_WIDTH,
-    aspectRatio: 3 / 4,
-    borderRadius: radius.xxl,
-    overflow: 'hidden',
-    top: 0,
+  image: { width: '100%', height: '100%' },
+  photoInfo: { position: 'absolute', bottom: 0, left: 0, right: 0, padding: spacing.md, backgroundColor: 'rgba(0,0,0,0.4)' },
+  photoDate: { color: '#fff', fontSize: 12, fontWeight: '600' },
+  
+  badge: { 
+    position: 'absolute', 
+    paddingHorizontal: 14, 
+    paddingVertical: 10, 
+    borderRadius: 14, 
+    borderWidth: 2, 
+    borderColor: 'white', 
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    zIndex: 20,
   },
-  image: {
-    width: '100%',
-    height: '100%',
-    resizeMode: 'cover',
-  },
-  photoInfo: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    padding: spacing.md,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-  },
-  photoDate: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  overlay: {
-    ...StyleSheet.absoluteFillObject,
-    borderRadius: radius.xxl,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  badge: {
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.xl,
-    borderRadius: radius.lg,
-  },
-  badgeText: {
-    color: '#fff',
-    fontWeight: '700',
-    fontSize: 18,
-    letterSpacing: 2,
-  },
-  hints: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.xxxl,
-    paddingVertical: spacing.xs,
-  },
-  hintText: {
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  actions: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 28,
-    paddingVertical: spacing.lg,
-    paddingBottom: spacing.xxxl,
-  },
-  actionButton: {
-    borderRadius: 100,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  deleteButton: {
-    width: 52,
-    height: 52,
-  },
-  faveButton: {
-    width: 56,
-    height: 56,
-  },
-  keepButton: {
-    width: 64,
-    height: 64,
-  },
+  badgeText: { color: 'white', fontWeight: '900', letterSpacing: 1 },
+  badgeLeft: { left: 10, top: 10 },
+  badgeRight: { right: 10, top: 10 },
+  badgeTop: { top: 10, alignSelf: 'center', left: CARD_WIDTH / 2 - 40 },
+  
+  hints: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: spacing.xxxl, paddingVertical: spacing.xs },
+  hintText: { fontSize: 12, fontWeight: '500' },
+  
+  actions: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 28, paddingVertical: spacing.lg, paddingBottom: spacing.xxxl },
+  btn: { width: 52, height: 52, borderRadius: 100, alignItems: 'center', justifyContent: 'center' },
+  btnMid: { width: 56, height: 56 },
+  btnLarge: { width: 64, height: 64 },
 });

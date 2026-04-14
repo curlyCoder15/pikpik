@@ -1,19 +1,28 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Switch, Alert, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, typography, spacing, radius } from '../constants/tokens';
+import { typography, spacing, radius } from '../constants/tokens';
 import { BRAND } from '../constants/config';
 import { PickHeartLogo } from '../components/PickHeartLogo';
+import { useColors } from '../hooks/useColors';
+import { useTheme } from '../context/ThemeContext';
+
+type ThemeMode = 'light' | 'dark' | 'system';
 
 interface SettingsScreenProps {
   onBack: () => void;
   hapticsEnabled: boolean;
   onToggleHaptics: (enabled: boolean) => void;
   onResetStats: () => void;
+  onResetSeenHistory: () => void;
   totalDeleted: number;
   totalKept: number;
   totalFaved: number;
+  isPro: boolean;
+  onOpenPaywall: () => void;
+  seenCount: number;
 }
 
 export function SettingsScreen({
@@ -21,11 +30,16 @@ export function SettingsScreen({
   hapticsEnabled,
   onToggleHaptics,
   onResetStats,
+  onResetSeenHistory,
   totalDeleted,
   totalKept,
   totalFaved,
+  isPro,
+  onOpenPaywall,
+  seenCount,
 }: SettingsScreenProps) {
-  const t = colors.light;
+  const t = useColors();
+  const { mode, setMode, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const totalProcessed = totalDeleted + totalKept + totalFaved;
 
@@ -35,11 +49,18 @@ export function SettingsScreen({
       'This will reset all your stats to zero. Your photos won\'t be affected.',
       [
         { text: 'Cancel', style: 'cancel' },
-        { 
-          text: 'Reset', 
-          style: 'destructive',
-          onPress: onResetStats,
-        },
+        { text: 'Reset', style: 'destructive', onPress: onResetStats },
+      ]
+    );
+  };
+
+  const handleResetSeenHistory = () => {
+    Alert.alert(
+      'Reset Seen History',
+      `This will clear your history of ${seenCount.toLocaleString()} seen photos. You'll see all photos again when swiping.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Reset', style: 'destructive', onPress: onResetSeenHistory },
       ]
     );
   };
@@ -49,13 +70,39 @@ export function SettingsScreen({
   };
 
   const handleRate = () => {
-    // Replace with actual App Store URL when published
     Alert.alert('Coming Soon', 'Rating will be available once the app is on the App Store!');
   };
 
+  const handleResetOnboarding = async () => {
+    Alert.alert(
+      'Reset Onboarding',
+      'This will show the onboarding screens again on next app launch.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { 
+          text: 'Reset', 
+          onPress: async () => {
+            const AsyncStorage = require('@react-native-async-storage/async-storage').default;
+            await AsyncStorage.removeItem('@pikpik/onboarding_complete');
+            Alert.alert('Done', 'Restart the app to see onboarding.');
+          }
+        },
+      ]
+    );
+  };
+
+  const handleManageSubscription = () => {
+    Linking.openURL('https://apps.apple.com/account/subscriptions');
+  };
+
+  const themeModes: { value: ThemeMode; label: string; icon: string }[] = [
+    { value: 'light', label: 'Light', icon: 'sunny-outline' },
+    { value: 'dark', label: 'Dark', icon: 'moon-outline' },
+    { value: 'system', label: 'System', icon: 'phone-portrait-outline' },
+  ];
+
   return (
     <View style={[styles.container, { backgroundColor: t.bg, paddingTop: insets.top }]}>
-      {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={onBack} style={styles.backButton}>
           <Ionicons name="chevron-back" size={24} color={t.text} />
@@ -65,6 +112,72 @@ export function SettingsScreen({
       </View>
 
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
+        {/* Pro Status */}
+        {isPro ? (
+          <View style={[styles.proCard, { backgroundColor: `${t.terracotta}10` }]}>
+            <View style={styles.proCardHeader}>
+              <View style={[styles.proIcon, { backgroundColor: t.terracotta }]}>
+                <Ionicons name="star" size={20} color="#fff" />
+              </View>
+              <View style={styles.proInfo}>
+                <Text style={[styles.proTitle, { color: t.text }]}>Pikpik Pro</Text>
+                <Text style={[styles.proSubtitle, { color: t.textMuted }]}>Unlimited swipes active</Text>
+              </View>
+            </View>
+            <TouchableOpacity 
+              style={[styles.manageButton, { backgroundColor: t.surface }]}
+              onPress={handleManageSubscription}
+            >
+              <Text style={[styles.manageText, { color: t.text }]}>Manage Subscription</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <TouchableOpacity style={styles.upgradeCard} onPress={onOpenPaywall}>
+            <LinearGradient
+              colors={[t.terracotta, t.peach]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.upgradeGradient}
+            >
+              <View style={styles.upgradeLeft}>
+                <Ionicons name="infinite" size={28} color="#fff" />
+                <View>
+                  <Text style={styles.upgradeTitle}>Upgrade to Pro</Text>
+                  <Text style={styles.upgradeSubtitle}>Unlimited swipes & more</Text>
+                </View>
+              </View>
+              <Ionicons name="chevron-forward" size={24} color="rgba(255,255,255,0.8)" />
+            </LinearGradient>
+          </TouchableOpacity>
+        )}
+
+        {/* Appearance Section */}
+        <Text style={[styles.sectionTitle, { color: t.textMuted }]}>APPEARANCE</Text>
+        <View style={[styles.card, { backgroundColor: t.surface }]}>
+          <View style={styles.themeRow}>
+            {themeModes.map((item) => (
+              <TouchableOpacity
+                key={item.value}
+                style={[
+                  styles.themeOption,
+                  { backgroundColor: mode === item.value ? `${t.terracotta}20` : 'transparent' },
+                  mode === item.value && { borderColor: t.terracotta, borderWidth: 2 },
+                ]}
+                onPress={() => setMode(item.value)}
+              >
+                <Ionicons 
+                  name={item.icon as any} 
+                  size={22} 
+                  color={mode === item.value ? t.terracotta : t.textMuted} 
+                />
+                <Text style={[styles.themeLabel, { color: mode === item.value ? t.terracotta : t.textSub }]}>
+                  {item.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+
         {/* Preferences Section */}
         <Text style={[styles.sectionTitle, { color: t.textMuted }]}>PREFERENCES</Text>
         <View style={[styles.card, { backgroundColor: t.surface }]}>
@@ -104,15 +217,28 @@ export function SettingsScreen({
             <Text style={[styles.statLabel, { color: t.textSub }]}>Favorited</Text>
             <Text style={[styles.statValue, { color: t.warning }]}>{totalFaved.toLocaleString()}</Text>
           </View>
+          <View style={[styles.divider, { backgroundColor: t.border }]} />
+          <View style={styles.statRow}>
+            <Text style={[styles.statLabel, { color: t.textSub }]}>Photos seen</Text>
+            <Text style={[styles.statValue, { color: t.text }]}>{seenCount.toLocaleString()}</Text>
+          </View>
         </View>
 
-        <TouchableOpacity 
-          style={[styles.resetButton, { backgroundColor: t.surface }]}
-          onPress={handleResetStats}
-        >
-          <Ionicons name="refresh-outline" size={20} color={t.error} />
-          <Text style={[styles.resetText, { color: t.error }]}>Reset Statistics</Text>
-        </TouchableOpacity>
+        <View style={styles.resetButtons}>
+          <TouchableOpacity style={[styles.resetButton, { backgroundColor: t.surface }]} onPress={handleResetStats}>
+            <Ionicons name="refresh-outline" size={18} color={t.error} />
+            <Text style={[styles.resetText, { color: t.error }]}>Reset Statistics</Text>
+          </TouchableOpacity>
+          
+          <TouchableOpacity 
+            style={[styles.resetButton, { backgroundColor: t.surface }]} 
+            onPress={handleResetSeenHistory}
+            disabled={seenCount === 0}
+          >
+            <Ionicons name="eye-off-outline" size={18} color={seenCount === 0 ? t.textMuted : t.terracotta} />
+            <Text style={[styles.resetText, { color: seenCount === 0 ? t.textMuted : t.terracotta }]}>Reset Seen History</Text>
+          </TouchableOpacity>
+        </View>
 
         {/* Support Section */}
         <Text style={[styles.sectionTitle, { color: t.textMuted }]}>SUPPORT</Text>
@@ -132,11 +258,19 @@ export function SettingsScreen({
             </View>
             <Ionicons name="chevron-forward" size={20} color={t.textMuted} />
           </TouchableOpacity>
+          <View style={[styles.divider, { backgroundColor: t.border }]} />
+          <TouchableOpacity style={styles.linkRow} onPress={handleResetOnboarding}>
+            <View style={styles.settingInfo}>
+              <Ionicons name="refresh-outline" size={22} color={t.text} />
+              <Text style={[styles.settingLabel, { color: t.text }]}>Reset Onboarding</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={t.textMuted} />
+          </TouchableOpacity>
         </View>
 
         {/* About Section */}
         <View style={styles.aboutSection}>
-          <PickHeartLogo size={48} darkMode={false} />
+          <PickHeartLogo size={48} darkMode={isDark} />
           <Text style={[styles.aboutName, { color: t.text }]}>{BRAND.name}</Text>
           <Text style={[styles.aboutTagline, { color: t.textMuted }]}>{BRAND.tagline}</Text>
           <Text style={[styles.aboutVersion, { color: t.textMuted }]}>Version 1.0.0</Text>
@@ -147,108 +281,43 @@ export function SettingsScreen({
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-  },
-  backButton: {
-    padding: 4,
-  },
-  headerTitle: {
-    flex: 1,
-    textAlign: 'center',
-    ...typography.titleMd,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingHorizontal: spacing.lg,
-    paddingBottom: 100,
-  },
-  sectionTitle: {
-    fontSize: 12,
-    fontWeight: '600',
-    letterSpacing: 0.5,
-    marginTop: spacing.xl,
-    marginBottom: spacing.sm,
-    marginLeft: spacing.xs,
-  },
-  card: {
-    borderRadius: radius.xl,
-    overflow: 'hidden',
-  },
-  settingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: spacing.md,
-  },
-  settingInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  settingLabel: {
-    ...typography.body,
-    fontWeight: '500',
-  },
-  linkRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: spacing.md,
-  },
-  statRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: spacing.md,
-  },
-  statLabel: {
-    ...typography.body,
-  },
-  statValue: {
-    ...typography.titleMd,
-    fontWeight: '700',
-  },
-  divider: {
-    height: 1,
-    marginLeft: spacing.md,
-  },
-  resetButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
-    padding: spacing.md,
-    borderRadius: radius.xl,
-    marginTop: spacing.md,
-  },
-  resetText: {
-    ...typography.body,
-    fontWeight: '600',
-  },
-  aboutSection: {
-    alignItems: 'center',
-    paddingTop: spacing.xxxl,
-    paddingBottom: spacing.xl,
-  },
-  aboutName: {
-    ...typography.titleLg,
-    marginTop: spacing.sm,
-  },
-  aboutTagline: {
-    ...typography.bodySm,
-    marginTop: 2,
-  },
-  aboutVersion: {
-    ...typography.bodySm,
-    marginTop: spacing.md,
-  },
+  container: { flex: 1 },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
+  backButton: { padding: 4 },
+  headerTitle: { flex: 1, textAlign: 'center', ...typography.titleMd },
+  scrollView: { flex: 1 },
+  scrollContent: { paddingHorizontal: spacing.lg, paddingBottom: 100 },
+  proCard: { borderRadius: radius.xxl, padding: spacing.md, marginTop: spacing.sm, marginBottom: spacing.sm },
+  proCardHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
+  proIcon: { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
+  proInfo: { flex: 1 },
+  proTitle: { ...typography.titleMd },
+  proSubtitle: { ...typography.bodySm, marginTop: 2 },
+  manageButton: { paddingVertical: spacing.sm, borderRadius: radius.lg, alignItems: 'center' },
+  manageText: { ...typography.bodySm, fontWeight: '600' },
+  upgradeCard: { borderRadius: radius.xxl, overflow: 'hidden', marginTop: spacing.sm, marginBottom: spacing.sm },
+  upgradeGradient: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: spacing.md },
+  upgradeLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  upgradeTitle: { ...typography.titleMd, color: '#fff' },
+  upgradeSubtitle: { ...typography.bodySm, color: 'rgba(255,255,255,0.8)', marginTop: 2 },
+  sectionTitle: { fontSize: 12, fontWeight: '600', letterSpacing: 0.5, marginTop: spacing.xl, marginBottom: spacing.sm, marginLeft: spacing.xs },
+  card: { borderRadius: radius.xl, overflow: 'hidden' },
+  themeRow: { flexDirection: 'row', padding: spacing.sm, gap: spacing.sm },
+  themeOption: { flex: 1, alignItems: 'center', paddingVertical: spacing.md, borderRadius: radius.lg, gap: 6, borderWidth: 2, borderColor: 'transparent' },
+  themeLabel: { fontSize: 12, fontWeight: '600' },
+  settingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: spacing.md },
+  settingInfo: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  settingLabel: { ...typography.body, fontWeight: '500' },
+  linkRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: spacing.md },
+  statRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: spacing.md },
+  statLabel: { ...typography.body },
+  statValue: { ...typography.titleMd, fontWeight: '700' },
+  divider: { height: 1, marginLeft: spacing.md },
+  resetButtons: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
+  resetButton: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, padding: spacing.md, borderRadius: radius.xl },
+  resetText: { ...typography.bodySm, fontWeight: '600' },
+  aboutSection: { alignItems: 'center', paddingTop: spacing.xxxl, paddingBottom: spacing.xl },
+  aboutName: { ...typography.titleLg, marginTop: spacing.sm },
+  aboutTagline: { ...typography.bodySm, marginTop: 2 },
+  aboutVersion: { ...typography.bodySm, marginTop: spacing.md },
 });

@@ -16,7 +16,7 @@
     ],
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.simran.pikpik",
+      "bundleIdentifier": "com.curlycoder.pikpik",
       "buildNumber": "1",
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "Pikpik needs access to your photos so you can swipe through and declutter them.",
@@ -28,7 +28,7 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#D4522A"
       },
-      "package": "com.simran.pikpik"
+      "package": "com.curlycoder.pikpik"
     },
     "plugins": [
       [

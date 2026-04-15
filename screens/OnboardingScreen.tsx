@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as MediaLibrary from 'expo-media-library';
 import { PickHeartLogo } from '../components/PickHeartLogo';
 import { typography, spacing, radius } from '../constants/tokens';
-import { BRAND } from '../constants/config';
 import { useColors } from '../hooks/useColors';
 import { useTheme } from '../context/ThemeContext';
 
@@ -17,16 +16,38 @@ interface OnboardingScreenProps {
   onRequestPermission: () => void;
 }
 
-const STEPS = [
+interface OnboardingStep {
+  id: string;
+  title: string;
+  subtitle: string;
+  icon?: string;
+  visual?: 'logo' | 'swipe-demo' | 'filters' | 'privacy';
+}
+
+const STEPS: OnboardingStep[] = [
   {
-    icon: 'images-outline',
+    id: 'welcome',
     title: 'Declutter with joy',
-    subtitle: 'Swipe through your photos like a game. Left to delete, right to keep, up to favorite.',
+    subtitle: 'Swipe through your camera roll and decide what stays, what goes, and what you love.',
+    visual: 'logo',
   },
   {
-    icon: 'shield-checkmark-outline',
+    id: 'swipe',
+    title: 'Swipe to decide',
+    subtitle: 'Left to delete, right to keep, up to favorite. It\'s that simple.',
+    visual: 'swipe-demo',
+  },
+  {
+    id: 'filters',
+    title: 'Find what matters',
+    subtitle: 'Filter by date, size, or media type. Target old photos or big videos first.',
+    visual: 'filters',
+  },
+  {
+    id: 'privacy',
     title: 'Your photos stay yours',
-    subtitle: 'We never upload your photos. Everything happens on your device, privately and securely.',
+    subtitle: 'Everything happens on your device. We never see or upload your photos.',
+    visual: 'privacy',
   },
 ];
 
@@ -34,143 +55,237 @@ export function OnboardingScreen({ onComplete, onRequestPermission }: Onboarding
   const t = useColors();
   const { isDark } = useTheme();
   const insets = useSafeAreaInsets();
-  const [step, setStep] = useState(0);
-  const [isRequesting, setIsRequesting] = useState(false);
+  const [currentStep, setCurrentStep] = useState(0);
   
   // Animations
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(30)).current;
-  const scaleAnim = useRef(new Animated.Value(0.8)).current;
-  const iconRotate = useRef(new Animated.Value(0)).current;
+  const fadeAnim = useRef(new Animated.Value(1)).current;
+  const slideAnim = useRef(new Animated.Value(0)).current;
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+  const swipeLeftAnim = useRef(new Animated.Value(0)).current;
+  const swipeRightAnim = useRef(new Animated.Value(0)).current;
+  const swipeUpAnim = useRef(new Animated.Value(0)).current;
+  
+  const step = STEPS[currentStep];
+  const isLastStep = currentStep === STEPS.length - 1;
 
   useEffect(() => {
-    animateIn();
-  }, [step]);
-
-  const animateIn = () => {
+    // Reset and animate on step change
     fadeAnim.setValue(0);
     slideAnim.setValue(30);
-    scaleAnim.setValue(0.8);
-    iconRotate.setValue(0);
-
+    scaleAnim.setValue(0.95);
+    
     Animated.parallel([
       Animated.timing(fadeAnim, { toValue: 1, duration: 400, useNativeDriver: true }),
-      Animated.spring(slideAnim, { toValue: 0, friction: 8, tension: 40, useNativeDriver: true }),
-      Animated.spring(scaleAnim, { toValue: 1, friction: 6, tension: 50, useNativeDriver: true }),
-      Animated.timing(iconRotate, { toValue: 1, duration: 600, useNativeDriver: true }),
+      Animated.spring(slideAnim, { toValue: 0, friction: 8, useNativeDriver: true }),
+      Animated.spring(scaleAnim, { toValue: 1, friction: 6, useNativeDriver: true }),
     ]).start();
-  };
 
-  const animateOut = (callback: () => void) => {
-    Animated.parallel([
-      Animated.timing(fadeAnim, { toValue: 0, duration: 200, useNativeDriver: true }),
-      Animated.timing(slideAnim, { toValue: -30, duration: 200, useNativeDriver: true }),
-    ]).start(callback);
-  };
-
-  const handleNext = () => {
-    if (step < STEPS.length - 1) {
-      animateOut(() => setStep(step + 1));
+    // Swipe demo animation
+    if (step.visual === 'swipe-demo') {
+      runSwipeDemo();
     }
+  }, [currentStep]);
+
+  const runSwipeDemo = () => {
+    swipeLeftAnim.setValue(0);
+    swipeRightAnim.setValue(0);
+    swipeUpAnim.setValue(0);
+
+    Animated.sequence([
+      Animated.delay(500),
+      // Swipe left
+      Animated.timing(swipeLeftAnim, { toValue: 1, duration: 600, useNativeDriver: true }),
+      Animated.timing(swipeLeftAnim, { toValue: 0, duration: 400, useNativeDriver: true }),
+      Animated.delay(300),
+      // Swipe right
+      Animated.timing(swipeRightAnim, { toValue: 1, duration: 600, useNativeDriver: true }),
+      Animated.timing(swipeRightAnim, { toValue: 0, duration: 400, useNativeDriver: true }),
+      Animated.delay(300),
+      // Swipe up
+      Animated.timing(swipeUpAnim, { toValue: 1, duration: 600, useNativeDriver: true }),
+      Animated.timing(swipeUpAnim, { toValue: 0, duration: 400, useNativeDriver: true }),
+    ]).start(() => {
+      // Loop the demo
+      if (step.visual === 'swipe-demo') {
+        setTimeout(runSwipeDemo, 1000);
+      }
+    });
   };
 
-  const handleGetStarted = async () => {
-    setIsRequesting(true);
-    try {
+  const handleNext = async () => {
+    if (isLastStep) {
       const { status } = await MediaLibrary.requestPermissionsAsync();
       if (status === 'granted') {
         onRequestPermission();
       } else {
         onComplete();
       }
-    } catch {
-      onComplete();
+    } else {
+      setCurrentStep(prev => prev + 1);
     }
   };
 
-  const currentStep = STEPS[step];
-  const isLastStep = step === STEPS.length - 1;
+  const handleSkip = () => {
+    setCurrentStep(STEPS.length - 1);
+  };
 
-  const iconSpin = iconRotate.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '360deg'],
-  });
+  const renderVisual = () => {
+    switch (step.visual) {
+      case 'logo':
+        return (
+          <Animated.View style={[styles.visualContainer, { transform: [{ scale: scaleAnim }] }]}>
+            <View style={[styles.logoCircle, { backgroundColor: `${t.terracotta}15` }]}>
+              <PickHeartLogo size={80} darkMode={isDark} />
+            </View>
+          </Animated.View>
+        );
+      
+      case 'swipe-demo':
+        return (
+          <View style={styles.swipeDemoContainer}>
+            {/* Demo card */}
+            <View style={[styles.demoCard, { backgroundColor: t.surface }]}>
+              <View style={[styles.demoCardInner, { backgroundColor: t.border }]}>
+                <Ionicons name="image-outline" size={48} color={t.textMuted} />
+              </View>
+            </View>
+            
+            {/* Swipe indicators */}
+            <Animated.View style={[
+              styles.swipeIndicator, 
+              styles.swipeLeft,
+              { 
+                backgroundColor: '#EF4444',
+                opacity: swipeLeftAnim,
+                transform: [{ 
+                  translateX: swipeLeftAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0, -40],
+                  })
+                }]
+              }
+            ]}>
+              <Ionicons name="close" size={24} color="#fff" />
+              <Text style={styles.swipeLabel}>Delete</Text>
+            </Animated.View>
+            
+            <Animated.View style={[
+              styles.swipeIndicator, 
+              styles.swipeRight,
+              { 
+                backgroundColor: '#22C55E',
+                opacity: swipeRightAnim,
+                transform: [{ 
+                  translateX: swipeRightAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0, 40],
+                  })
+                }]
+              }
+            ]}>
+              <Ionicons name="checkmark" size={24} color="#fff" />
+              <Text style={styles.swipeLabel}>Keep</Text>
+            </Animated.View>
+            
+            <Animated.View style={[
+              styles.swipeIndicator, 
+              styles.swipeUp,
+              { 
+                backgroundColor: '#EAB308',
+                opacity: swipeUpAnim,
+                transform: [{ 
+                  translateY: swipeUpAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0, -40],
+                  })
+                }]
+              }
+            ]}>
+              <Ionicons name="star" size={24} color="#fff" />
+              <Text style={styles.swipeLabel}>Fave</Text>
+            </Animated.View>
+          </View>
+        );
+      
+      case 'filters':
+        return (
+          <Animated.View style={[styles.visualContainer, { transform: [{ scale: scaleAnim }] }]}>
+            <View style={styles.filtersGrid}>
+              <View style={[styles.filterChip, { backgroundColor: `${t.terracotta}20` }]}>
+                <Ionicons name="calendar-outline" size={20} color={t.terracotta} />
+                <Text style={[styles.filterChipText, { color: t.terracotta }]}>2024</Text>
+              </View>
+              <View style={[styles.filterChip, { backgroundColor: `${t.terracotta}20` }]}>
+                <Ionicons name="cloud-outline" size={20} color={t.terracotta} />
+                <Text style={[styles.filterChipText, { color: t.terracotta }]}>&gt;10MB</Text>
+              </View>
+              <View style={[styles.filterChip, { backgroundColor: `${t.terracotta}20` }]}>
+                <Ionicons name="videocam-outline" size={20} color={t.terracotta} />
+                <Text style={[styles.filterChipText, { color: t.terracotta }]}>Videos</Text>
+              </View>
+              <View style={[styles.filterChip, { backgroundColor: `${t.terracotta}20` }]}>
+                <Ionicons name="folder-outline" size={20} color={t.terracotta} />
+                <Text style={[styles.filterChipText, { color: t.terracotta }]}>Albums</Text>
+              </View>
+            </View>
+          </Animated.View>
+        );
+      
+      case 'privacy':
+        return (
+          <Animated.View style={[styles.visualContainer, { transform: [{ scale: scaleAnim }] }]}>
+            <View style={[styles.privacyIcon, { backgroundColor: `${t.success}15` }]}>
+              <Ionicons name="shield-checkmark" size={64} color={t.success} />
+            </View>
+          </Animated.View>
+        );
+      
+      default:
+        return null;
+    }
+  };
 
   return (
     <View style={[styles.container, { backgroundColor: t.bg, paddingTop: insets.top }]}>
       {/* Skip button */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={onComplete} style={styles.skipButton}>
+      {!isLastStep && (
+        <TouchableOpacity style={styles.skipButton} onPress={handleSkip}>
           <Text style={[styles.skipText, { color: t.textMuted }]}>Skip</Text>
         </TouchableOpacity>
-      </View>
+      )}
 
       {/* Content */}
       <View style={styles.content}>
-        {/* Logo */}
-        <Animated.View style={[styles.logoContainer, { transform: [{ scale: scaleAnim }] }]}>
-          <PickHeartLogo size={64} darkMode={isDark} />
-        </Animated.View>
-
-        {/* Icon */}
-        <Animated.View 
-          style={[
-            styles.iconContainer, 
-            { backgroundColor: `${t.terracotta}15`, opacity: fadeAnim, transform: [{ rotate: iconSpin }] }
-          ]}
-        >
-          <Ionicons name={currentStep.icon as any} size={48} color={t.terracotta} />
+        {/* Visual */}
+        <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
+          {renderVisual()}
         </Animated.View>
 
         {/* Text */}
-        <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
-          <Text style={[styles.title, { color: t.text }]}>{currentStep.title}</Text>
-          <Text style={[styles.subtitle, { color: t.textSub }]}>{currentStep.subtitle}</Text>
+        <Animated.View style={[styles.textContainer, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
+          <Text style={[styles.title, { color: t.text }]}>{step.title}</Text>
+          <Text style={[styles.subtitle, { color: t.textSub }]}>{step.subtitle}</Text>
         </Animated.View>
-
-        {/* Demo swipe hint on first step */}
-        {step === 0 && (
-          <Animated.View style={[styles.swipeDemo, { opacity: fadeAnim }]}>
-            <View style={styles.swipeHints}>
-              <View style={[styles.swipeHint, { backgroundColor: `${t.error}20` }]}>
-                <Ionicons name="arrow-back" size={16} color={t.error} />
-                <Text style={[styles.swipeHintText, { color: t.error }]}>Delete</Text>
-              </View>
-              <View style={[styles.swipeHint, { backgroundColor: `${t.warning}20` }]}>
-                <Ionicons name="arrow-up" size={16} color={t.warning} />
-                <Text style={[styles.swipeHintText, { color: t.warning }]}>Fave</Text>
-              </View>
-              <View style={[styles.swipeHint, { backgroundColor: `${t.success}20` }]}>
-                <Ionicons name="arrow-forward" size={16} color={t.success} />
-                <Text style={[styles.swipeHintText, { color: t.success }]}>Keep</Text>
-              </View>
-            </View>
-          </Animated.View>
-        )}
       </View>
 
       {/* Footer */}
       <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.lg }]}>
         {/* Dots */}
         <View style={styles.dots}>
-          {STEPS.map((_, i) => (
+          {STEPS.map((_, index) => (
             <View
-              key={i}
+              key={index}
               style={[
                 styles.dot,
-                { backgroundColor: i === step ? t.terracotta : t.border },
-                i === step && styles.dotActive,
+                { backgroundColor: index === currentStep ? t.terracotta : t.border },
+                index === currentStep && styles.dotActive,
               ]}
             />
           ))}
         </View>
 
         {/* Button */}
-        <TouchableOpacity 
-          onPress={isLastStep ? handleGetStarted : handleNext} 
-          style={styles.button}
-          disabled={isRequesting}
-        >
+        <TouchableOpacity onPress={handleNext} style={styles.button}>
           <LinearGradient
             colors={[t.terracotta, t.peach]}
             start={{ x: 0, y: 0 }}
@@ -178,9 +293,9 @@ export function OnboardingScreen({ onComplete, onRequestPermission }: Onboarding
             style={styles.buttonGradient}
           >
             <Text style={styles.buttonText}>
-              {isRequesting ? 'Requesting...' : isLastStep ? 'Get Started' : 'Next'}
+              {isLastStep ? 'Get Started' : 'Continue'}
             </Text>
-            {!isLastStep && <Ionicons name="arrow-forward" size={20} color="#fff" />}
+            <Ionicons name={isLastStep ? 'checkmark' : 'arrow-forward'} size={20} color="#fff" />
           </LinearGradient>
         </TouchableOpacity>
       </View>
@@ -190,20 +305,28 @@ export function OnboardingScreen({ onComplete, onRequestPermission }: Onboarding
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
-  skipButton: { padding: spacing.xs },
-  skipText: { ...typography.body, fontWeight: '500' },
-  content: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xxxl },
-  logoContainer: { marginBottom: spacing.xl },
-  iconContainer: { width: 100, height: 100, borderRadius: 30, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.xl },
-  title: { ...typography.displaySm, textAlign: 'center', marginBottom: spacing.sm },
+  skipButton: { position: 'absolute', top: 60, right: spacing.lg, zIndex: 10, padding: spacing.sm },
+  skipText: { ...typography.body, fontWeight: '600' },
+  content: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: spacing.xl },
+  visualContainer: { marginBottom: spacing.xxxl },
+  logoCircle: { width: 160, height: 160, borderRadius: 80, justifyContent: 'center', alignItems: 'center' },
+  swipeDemoContainer: { width: SCREEN_WIDTH - 80, height: 220, justifyContent: 'center', alignItems: 'center' },
+  demoCard: { width: 160, height: 200, borderRadius: radius.xxl, justifyContent: 'center', alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.15, shadowRadius: 12, elevation: 8 },
+  demoCardInner: { width: 120, height: 120, borderRadius: radius.xl, justifyContent: 'center', alignItems: 'center' },
+  swipeIndicator: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20 },
+  swipeLeft: { left: 0, top: '50%', marginTop: -20 },
+  swipeRight: { right: 0, top: '50%', marginTop: -20 },
+  swipeUp: { top: 0, left: '50%', marginLeft: -45, flexDirection: 'row' },
+  swipeLabel: { color: '#fff', fontWeight: '700', fontSize: 14 },
+  filtersGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.sm, maxWidth: 280 },
+  filterChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingVertical: 12, borderRadius: radius.lg },
+  filterChipText: { fontWeight: '600' },
+  privacyIcon: { width: 140, height: 140, borderRadius: 70, justifyContent: 'center', alignItems: 'center' },
+  textContainer: { alignItems: 'center', paddingHorizontal: spacing.lg },
+  title: { ...typography.displayMd, textAlign: 'center', marginBottom: spacing.sm },
   subtitle: { ...typography.body, textAlign: 'center', lineHeight: 24 },
-  swipeDemo: { marginTop: spacing.xl },
-  swipeHints: { flexDirection: 'row', gap: spacing.sm },
-  swipeHint: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.lg },
-  swipeHintText: { fontSize: 13, fontWeight: '600' },
   footer: { paddingHorizontal: spacing.xl },
-  dots: { flexDirection: 'row', justifyContent: 'center', gap: spacing.xs, marginBottom: spacing.lg },
+  dots: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginBottom: spacing.lg },
   dot: { width: 8, height: 8, borderRadius: 4 },
   dotActive: { width: 24 },
   button: { borderRadius: radius.xl, overflow: 'hidden' },

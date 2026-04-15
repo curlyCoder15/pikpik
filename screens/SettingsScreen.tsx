@@ -23,6 +23,7 @@ interface SettingsScreenProps {
   isPro: boolean;
   onOpenPaywall: () => void;
   seenCount: number;
+  onOpenHelp: () => void;
 }
 
 export function SettingsScreen({
@@ -37,6 +38,7 @@ export function SettingsScreen({
   isPro,
   onOpenPaywall,
   seenCount,
+  onOpenHelp,
 }: SettingsScreenProps) {
   const t = useColors();
   const { mode, setMode, isDark } = useTheme();
@@ -236,13 +238,21 @@ export function SettingsScreen({
             disabled={seenCount === 0}
           >
             <Ionicons name="eye-off-outline" size={18} color={seenCount === 0 ? t.textMuted : t.terracotta} />
-            <Text style={[styles.resetText, { color: seenCount === 0 ? t.textMuted : t.terracotta }]}>Reset Seen History</Text>
+            <Text style={[styles.resetText, { color: seenCount === 0 ? t.textMuted : t.terracotta }]}>Reset Seen</Text>
           </TouchableOpacity>
         </View>
 
         {/* Support Section */}
         <Text style={[styles.sectionTitle, { color: t.textMuted }]}>SUPPORT</Text>
         <View style={[styles.card, { backgroundColor: t.surface }]}>
+          <TouchableOpacity style={styles.linkRow} onPress={onOpenHelp}>
+            <View style={styles.settingInfo}>
+              <Ionicons name="help-circle-outline" size={22} color={t.text} />
+              <Text style={[styles.settingLabel, { color: t.text }]}>How to Use</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={t.textMuted} />
+          </TouchableOpacity>
+          <View style={[styles.divider, { backgroundColor: t.border }]} />
           <TouchableOpacity style={styles.linkRow} onPress={handleContact}>
             <View style={styles.settingInfo}>
               <Ionicons name="mail-outline" size={22} color={t.text} />

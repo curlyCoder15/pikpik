@@ -15,8 +15,9 @@ import { SwipeScreen } from './screens/SwipeScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { ReviewScreen } from './screens/ReviewScreen';
 import { PaywallScreen } from './screens/PaywallScreen';
+import { HelpScreen } from './screens/HelpScreen';
 
-type Screen = 'splash' | 'onboarding' | 'home' | 'swipe' | 'settings' | 'review' | 'paywall';
+type Screen = 'splash' | 'onboarding' | 'home' | 'swipe' | 'settings' | 'review' | 'paywall' | 'help';
 
 const STORAGE_KEYS = {
   ONBOARDING_COMPLETE: '@pikpik/onboarding_complete',
@@ -310,6 +311,7 @@ function AppContent() {
           isPro={isPro}
           onOpenPaywall={() => showPaywall('settings')}
           seenCount={seenCount}
+          onOpenHelp={() => setScreen('help')}
         />
       )}
       {screen === 'review' && (
@@ -327,6 +329,9 @@ function AppContent() {
           onPurchase={handlePurchase}
           onRestore={handleRestore}
         />
+      )}
+      {screen === 'help' && (
+        <HelpScreen onBack={() => setScreen('settings')} />
       )}
     </>
   );

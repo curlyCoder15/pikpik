@@ -6,10 +6,11 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
+    "scheme": "pikpik",
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#D4522A"
+      "backgroundColor": "#FFF8F5"
     },
     "assetBundlePatterns": [
       "**/*"
@@ -20,27 +21,54 @@
       "buildNumber": "1",
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "Pikpik needs access to your photos so you can swipe through and declutter them.",
-        "NSPhotoLibraryAddUsageDescription": "Allow Pikpik to save photos."
+        "NSPhotoLibraryAddUsageDescription": "Pikpik needs permission to save photos to your Favorites album.",
+        "ITSAppUsesNonExemptEncryption": false
+      },
+      "config": {
+        "usesNonExemptEncryption": false
       }
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#D4522A"
+        "backgroundColor": "#FFF8F5"
       },
-      "package": "com.curlycoder.pikpik"
+      "package": "com.curlycoder.pikpik",
+      "permissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.ACCESS_MEDIA_LOCATION",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+        "android.permission.READ_MEDIA_AUDIO"
+      ]
     },
     "plugins": [
       [
         "expo-media-library",
         {
           "photosPermission": "Pikpik needs access to your photos so you can swipe through and declutter them.",
-          "savePhotosPermission": "Allow Pikpik to save photos.",
+          "savePhotosPermission": "Pikpik needs permission to save photos to your Favorites album.",
           "isAccessMediaLocationEnabled": true
         }
       ],
-      "expo-sqlite",
-      "expo-video"
-    ]
+      "expo-video",
+      "expo-font"
+    ],
+    "updates": {
+      "enabled": true,
+      "fallbackToCacheTimeout": 0,
+      "url": "https://u.expo.dev/d9b19fcc-33e9-4816-bf87-f09368d4670c"
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "d9b19fcc-33e9-4816-bf87-f09368d4670c"
+      }
+    },
+    "owner": "simran-dev"
   }
 }

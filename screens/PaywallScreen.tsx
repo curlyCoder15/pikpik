@@ -1,19 +1,20 @@
-import React, { useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Dimensions, Animated } from 'react-native';
+import React, { useRef, useEffect, useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Dimensions, Animated, ActivityIndicator, Alert } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { PurchasesOffering, PurchasesPackage } from 'react-native-purchases';
 import { PickHeartLogo } from '../components/PickHeartLogo';
 import { typography, spacing, radius } from '../constants/tokens';
 import { useColors } from '../hooks/useColors';
 import { useTheme } from '../context/ThemeContext';
+import { getOfferings, purchasePackage, restorePurchases, getPackageByType } from '../services/purchases';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 interface PaywallScreenProps {
   onClose: () => void;
-  onPurchase: (plan: 'weekly' | 'yearly' | 'lifetime') => void;
-  onRestore: () => void;
+  onPurchaseSuccess: () => void;
 }
 
 const FEATURES = [
@@ -23,37 +24,26 @@ const FEATURES = [
   { icon: 'flash-outline', text: 'Priority support' },
 ];
 
-const PLANS = [
-  { 
-    id: 'weekly' as const, 
-    label: 'Weekly', 
-    price: '$1.99', 
-    period: '/week',
-    badge: null,
-  },
-  { 
-    id: 'yearly' as const, 
-    label: 'Yearly', 
-    price: '$19.99', 
-    period: '/year',
-    badge: 'BEST VALUE',
-    savings: 'Save 80%',
-  },
-  { 
-    id: 'lifetime' as const, 
-    label: 'Lifetime', 
-    price: '$39.99', 
-    period: 'one-time',
-    badge: 'FOREVER',
-  },
-];
+type PlanType = 'weekly' | 'yearly' | 'lifetime';
 
-export function PaywallScreen({ onClose, onPurchase, onRestore }: PaywallScreenProps) {
+interface PlanDisplay {
+  id: PlanType;
+  label: string;
+  badge: string | null;
+  savings?: string;
+  package?: PurchasesPackage | null;
+}
+
+export function PaywallScreen({ onClose, onPurchaseSuccess }: PaywallScreenProps) {
   const t = useColors();
   const { isDark } = useTheme();
   const insets = useSafeAreaInsets();
   
-  const [selectedPlan, setSelectedPlan] = React.useState<'weekly' | 'yearly' | 'lifetime'>('yearly');
+  const [selectedPlan, setSelectedPlan] = useState<PlanType>('yearly');
+  const [offering, setOffering] = useState<PurchasesOffering | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isPurchasing, setIsPurchasing] = useState(false);
+  const [isRestoring, setIsRestoring] = useState(false);
   
   // Animations
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -62,21 +52,97 @@ export function PaywallScreen({ onClose, onPurchase, onRestore }: PaywallScreenP
   const featureAnims = useRef(FEATURES.map(() => new Animated.Value(0))).current;
 
   useEffect(() => {
-    // Main content animation
+    loadOfferings();
+    
+    // Animations
     Animated.parallel([
       Animated.timing(fadeAnim, { toValue: 1, duration: 400, useNativeDriver: true }),
       Animated.spring(slideAnim, { toValue: 0, friction: 8, tension: 40, useNativeDriver: true }),
       Animated.spring(scaleAnim, { toValue: 1, friction: 6, tension: 50, useNativeDriver: true }),
     ]).start();
 
-    // Staggered feature animations
     const featureAnimations = featureAnims.map((anim, i) =>
       Animated.timing(anim, { toValue: 1, duration: 300, delay: 200 + i * 100, useNativeDriver: true })
     );
     Animated.stagger(100, featureAnimations).start();
   }, []);
 
-  const selectedPlanData = PLANS.find(p => p.id === selectedPlan)!;
+  const loadOfferings = async () => {
+    setIsLoading(true);
+    const currentOffering = await getOfferings();
+    setOffering(currentOffering);
+    setIsLoading(false);
+  };
+
+  const plans: PlanDisplay[] = [
+    { 
+      id: 'weekly', 
+      label: 'Weekly', 
+      badge: null,
+      package: offering ? getPackageByType(offering, 'weekly') : null,
+    },
+    { 
+      id: 'yearly', 
+      label: 'Yearly', 
+      badge: 'BEST VALUE',
+      savings: 'Save 80%',
+      package: offering ? getPackageByType(offering, 'yearly') : null,
+    },
+    { 
+      id: 'lifetime', 
+      label: 'Lifetime', 
+      badge: 'FOREVER',
+      package: offering ? getPackageByType(offering, 'lifetime') : null,
+    },
+  ];
+
+  const selectedPlanData = plans.find(p => p.id === selectedPlan)!;
+
+  const handlePurchase = async () => {
+    const pkg = selectedPlanData.package;
+    if (!pkg) {
+      Alert.alert('Error', 'Package not available. Please try again.');
+      return;
+    }
+
+    setIsPurchasing(true);
+    const result = await purchasePackage(pkg);
+    setIsPurchasing(false);
+
+    if (result.success) {
+      onPurchaseSuccess();
+    } else if (result.error && result.error !== 'cancelled') {
+      Alert.alert('Purchase Failed', result.error);
+    }
+  };
+
+  const handleRestore = async () => {
+    setIsRestoring(true);
+    const result = await restorePurchases();
+    setIsRestoring(false);
+
+    if (result.isPro) {
+      Alert.alert('Welcome back! 🎉', 'Your Pro access has been restored.');
+      onPurchaseSuccess();
+    } else if (result.success) {
+      Alert.alert('No Purchases Found', 'We couldn\'t find any previous purchases to restore.');
+    } else {
+      Alert.alert('Restore Failed', result.error || 'Please try again.');
+    }
+  };
+
+  const formatPrice = (pkg: PurchasesPackage | null | undefined): string => {
+    if (!pkg) return '...';
+    return pkg.product.priceString;
+  };
+
+  const formatPeriod = (plan: PlanType): string => {
+    switch (plan) {
+      case 'weekly': return '/week';
+      case 'yearly': return '/year';
+      case 'lifetime': return 'one-time';
+    }
+  };
 
   return (
     <View style={[styles.container, { backgroundColor: t.bg }]}>
@@ -141,55 +207,64 @@ export function PaywallScreen({ onClose, onPurchase, onRestore }: PaywallScreenP
         </View>
 
         {/* Plans */}
-        <View style={styles.plans}>
-          {PLANS.map((plan) => {
-            const isSelected = selectedPlan === plan.id;
-            return (
-              <TouchableOpacity
-                key={plan.id}
-                style={[
-                  styles.planCard,
-                  { 
-                    backgroundColor: isSelected ? `${t.terracotta}10` : t.surface,
-                    borderColor: isSelected ? t.terracotta : t.border,
-                    borderWidth: isSelected ? 2 : 1,
-                  },
-                ]}
-                onPress={() => setSelectedPlan(plan.id)}
-                activeOpacity={0.8}
-              >
-                {plan.badge && (
-                  <View style={[styles.planBadge, { backgroundColor: t.terracotta }]}>
-                    <Text style={styles.planBadgeText}>{plan.badge}</Text>
-                  </View>
-                )}
-                <View style={styles.planHeader}>
-                  <Text style={[styles.planLabel, { color: t.text }]}>{plan.label}</Text>
-                  {plan.savings && (
-                    <Text style={[styles.planSavings, { color: t.success }]}>{plan.savings}</Text>
+        {isLoading ? (
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="large" color={t.terracotta} />
+            <Text style={[styles.loadingText, { color: t.textMuted }]}>Loading plans...</Text>
+          </View>
+        ) : (
+          <View style={styles.plans}>
+            {plans.map((plan) => {
+              const isSelected = selectedPlan === plan.id;
+              const price = formatPrice(plan.package);
+              return (
+                <TouchableOpacity
+                  key={plan.id}
+                  style={[
+                    styles.planCard,
+                    { 
+                      backgroundColor: isSelected ? `${t.terracotta}10` : t.surface,
+                      borderColor: isSelected ? t.terracotta : t.border,
+                      borderWidth: isSelected ? 2 : 1,
+                    },
+                  ]}
+                  onPress={() => setSelectedPlan(plan.id)}
+                  activeOpacity={0.8}
+                >
+                  {plan.badge && (
+                    <View style={[styles.planBadge, { backgroundColor: t.terracotta }]}>
+                      <Text style={styles.planBadgeText}>{plan.badge}</Text>
+                    </View>
                   )}
-                </View>
-                <View style={styles.planPricing}>
-                  <Text style={[styles.planPrice, { color: t.text }]}>{plan.price}</Text>
-                  <Text style={[styles.planPeriod, { color: t.textMuted }]}>{plan.period}</Text>
-                </View>
-                {isSelected && (
-                  <View style={[styles.selectedCheck, { backgroundColor: t.terracotta }]}>
-                    <Ionicons name="checkmark" size={14} color="#fff" />
+                  <View style={styles.planHeader}>
+                    <Text style={[styles.planLabel, { color: t.text }]}>{plan.label}</Text>
+                    {plan.savings && (
+                      <Text style={[styles.planSavings, { color: t.success }]}>{plan.savings}</Text>
+                    )}
                   </View>
-                )}
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+                  <View style={styles.planPricing}>
+                    <Text style={[styles.planPrice, { color: t.text }]}>{price}</Text>
+                    <Text style={[styles.planPeriod, { color: t.textMuted }]}>{formatPeriod(plan.id)}</Text>
+                  </View>
+                  {isSelected && (
+                    <View style={[styles.selectedCheck, { backgroundColor: t.terracotta }]}>
+                      <Ionicons name="checkmark" size={14} color="#fff" />
+                    </View>
+                  )}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
       </Animated.View>
 
       {/* Footer */}
       <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.md }]}>
         <TouchableOpacity 
-          style={styles.purchaseButton}
-          onPress={() => onPurchase(selectedPlan)}
+          style={[styles.purchaseButton, (isPurchasing || isLoading) && styles.buttonDisabled]}
+          onPress={handlePurchase}
           activeOpacity={0.9}
+          disabled={isPurchasing || isLoading}
         >
           <LinearGradient
             colors={[t.terracotta, t.peach]}
@@ -197,17 +272,31 @@ export function PaywallScreen({ onClose, onPurchase, onRestore }: PaywallScreenP
             end={{ x: 1, y: 1 }}
             style={styles.purchaseGradient}
           >
-            <Text style={styles.purchaseText}>
-              Continue with {selectedPlanData.label}
-            </Text>
-            <Text style={styles.purchasePrice}>
-              {selectedPlanData.price} {selectedPlanData.period}
-            </Text>
+            {isPurchasing ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <>
+                <Text style={styles.purchaseText}>
+                  Continue with {selectedPlanData.label}
+                </Text>
+                <Text style={styles.purchasePrice}>
+                  {formatPrice(selectedPlanData.package)} {formatPeriod(selectedPlan)}
+                </Text>
+              </>
+            )}
           </LinearGradient>
         </TouchableOpacity>
 
-        <TouchableOpacity onPress={onRestore} style={styles.restoreButton}>
-          <Text style={[styles.restoreText, { color: t.textMuted }]}>Restore Purchases</Text>
+        <TouchableOpacity 
+          onPress={handleRestore} 
+          style={styles.restoreButton}
+          disabled={isRestoring}
+        >
+          {isRestoring ? (
+            <ActivityIndicator size="small" color={t.textMuted} />
+          ) : (
+            <Text style={[styles.restoreText, { color: t.textMuted }]}>Restore Purchases</Text>
+          )}
         </TouchableOpacity>
 
         <Text style={[styles.disclaimer, { color: t.textMuted }]}>
@@ -230,6 +319,8 @@ const styles = StyleSheet.create({
   featureRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   featureIcon: { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
   featureText: { ...typography.body, fontWeight: '500' },
+  loadingContainer: { alignItems: 'center', paddingVertical: spacing.xl },
+  loadingText: { marginTop: spacing.md, ...typography.body },
   plans: { gap: spacing.sm },
   planCard: { flexDirection: 'row', alignItems: 'center', padding: spacing.md, borderRadius: radius.xl, position: 'relative', overflow: 'hidden' },
   planBadge: { position: 'absolute', top: 0, right: 0, paddingHorizontal: 10, paddingVertical: 4, borderBottomLeftRadius: radius.md },
@@ -243,10 +334,11 @@ const styles = StyleSheet.create({
   selectedCheck: { position: 'absolute', left: spacing.md, width: 22, height: 22, borderRadius: 11, justifyContent: 'center', alignItems: 'center' },
   footer: { paddingHorizontal: spacing.xl, paddingTop: spacing.md },
   purchaseButton: { borderRadius: radius.xl, overflow: 'hidden', marginBottom: spacing.md },
-  purchaseGradient: { paddingVertical: spacing.md, alignItems: 'center' },
+  buttonDisabled: { opacity: 0.7 },
+  purchaseGradient: { paddingVertical: spacing.md, alignItems: 'center', minHeight: 56, justifyContent: 'center' },
   purchaseText: { ...typography.titleMd, color: '#fff', fontWeight: '700' },
   purchasePrice: { ...typography.bodySm, color: 'rgba(255,255,255,0.8)', marginTop: 2 },
-  restoreButton: { alignItems: 'center', paddingVertical: spacing.sm },
+  restoreButton: { alignItems: 'center', paddingVertical: spacing.sm, minHeight: 40, justifyContent: 'center' },
   restoreText: { ...typography.bodySm },
   disclaimer: { ...typography.caption, textAlign: 'center', marginTop: spacing.xs },
 });

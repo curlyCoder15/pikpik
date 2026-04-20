@@ -8,6 +8,7 @@ import * as MediaLibrary from 'expo-media-library';
 import { CONFIG } from './constants/config';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import * as db from './database/db';
+import { initializePurchases, checkProStatus } from './services/purchases';
 import { SplashScreen } from './screens/SplashScreen';
 import { OnboardingScreen } from './screens/OnboardingScreen';
 import { HomeScreen } from './screens/HomeScreen';
@@ -57,6 +58,16 @@ function AppContent() {
 
   const initApp = async () => {
     try {
+      // Initialize RevenueCat
+      await initializePurchases();
+      
+      // Check Pro status from RevenueCat
+      const proStatus = await checkProStatus();
+      if (proStatus) {
+        setIsPro(true);
+        await AsyncStorage.setItem(STORAGE_KEYS.IS_PRO, 'true');
+      }
+      
       // Initialize database
       await db.getDatabase();
       const count = await db.getSeenCount();
@@ -110,7 +121,8 @@ function AppContent() {
       if (savedKept) setTotalKept(parseInt(savedKept, 10));
       if (savedFaved) setTotalFaved(parseInt(savedFaved, 10));
       if (savedHaptics !== null) setHapticsEnabled(savedHaptics !== 'false');
-      if (savedIsPro === 'true') setIsPro(true);
+      // Only use local isPro if RevenueCat didn't already set it
+      if (!isPro && savedIsPro === 'true') setIsPro(true);
 
       setIsReady(true);
     } catch (e) {
@@ -184,38 +196,23 @@ function AppContent() {
     setScreen(onboardingComplete ? 'home' : 'onboarding');
   }, [onboardingComplete]);
 
+  // Pro unlock handler (for promo codes)
+  const handleUnlockPro = useCallback(async () => {
+    setIsPro(true);
+    await AsyncStorage.setItem(STORAGE_KEYS.IS_PRO, 'true');
+  }, []);
+
   // Paywall handlers
   const showPaywall = useCallback((from: Screen) => {
     setPreviousScreen(from);
     setScreen('paywall');
   }, []);
 
-  const handlePurchase = useCallback(async (plan: 'weekly' | 'yearly' | 'lifetime') => {
-    Alert.alert(
-      'Purchase',
-      `This will integrate with RevenueCat for ${plan} plan. For testing, tap "Simulate Purchase" to unlock Pro.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { 
-          text: 'Simulate Purchase', 
-          onPress: async () => {
-            setIsPro(true);
-            await AsyncStorage.setItem(STORAGE_KEYS.IS_PRO, 'true');
-            setScreen(previousScreen);
-            Alert.alert('Welcome! 🎉', 'You now have unlimited swipes!');
-          }
-        },
-      ]
-    );
+  const handlePurchaseSuccess = useCallback(async () => {
+    setIsPro(true);
+    await AsyncStorage.setItem(STORAGE_KEYS.IS_PRO, 'true');
+    setScreen(previousScreen);
   }, [previousScreen]);
-
-  const handleRestore = useCallback(async () => {
-    Alert.alert(
-      'Restore Purchases',
-      'This will check for existing purchases via RevenueCat.',
-      [{ text: 'OK' }]
-    );
-  }, []);
 
   // Review screen handlers
   const handleConfirmDelete = useCallback(async () => {
@@ -312,6 +309,7 @@ function AppContent() {
           onOpenPaywall={() => showPaywall('settings')}
           seenCount={seenCount}
           onOpenHelp={() => setScreen('help')}
+          onUnlockPro={handleUnlockPro}
         />
       )}
       {screen === 'review' && (
@@ -326,8 +324,7 @@ function AppContent() {
       {screen === 'paywall' && (
         <PaywallScreen
           onClose={() => setScreen(previousScreen)}
-          onPurchase={handlePurchase}
-          onRestore={handleRestore}
+          onPurchaseSuccess={handlePurchaseSuccess}
         />
       )}
       {screen === 'help' && (

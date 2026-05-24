@@ -49,6 +49,11 @@ export const typography = {
     fontWeight: '600' as const,
     lineHeight: 22,
   },
+  titleSm: {
+    fontSize: 14,
+    fontWeight: '600' as const,
+    lineHeight: 20,
+  },
   body: {
     fontSize: 15,
     fontWeight: '400' as const,

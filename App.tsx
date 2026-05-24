@@ -40,7 +40,7 @@ function AppContent() {
   const [dbReady, setDbReady] = useState(false);
   
   // Stats
-  const [swipesLeft, setSwipesLeft] = useState(CONFIG.FREE_DAILY_SWIPES);
+  const [swipesLeft, setSwipesLeft] = useState<number>(CONFIG.FREE_DAILY_SWIPES);
   const [totalDeleted, setTotalDeleted] = useState(0);
   const [totalKept, setTotalKept] = useState(0);
   const [totalFaved, setTotalFaved] = useState(0);
@@ -192,15 +192,28 @@ function AppContent() {
     setSeenCount(0);
   }, []);
 
+  const handleEraseAllData = useCallback(async () => {
+    // Wipe local DB
+    await db.eraseAllData();
+    // Wipe every AsyncStorage key we own
+    await AsyncStorage.multiRemove(Object.values(STORAGE_KEYS));
+    // Reset all in-memory state. Note: RevenueCat entitlements (the real
+    // source of truth for Pro) are NOT wiped — purchases survive the wipe.
+    setSwipesLeft(CONFIG.FREE_DAILY_SWIPES);
+    setTotalDeleted(0);
+    setTotalKept(0);
+    setTotalFaved(0);
+    setOnboardingComplete(false);
+    setHapticsEnabled(true);
+    setSeenCount(0);
+    setToDeleteIds([]);
+    // Send the user back through onboarding so it feels like a fresh install.
+    setScreen('onboarding');
+  }, []);
+
   const handleSplashComplete = useCallback(() => {
     setScreen(onboardingComplete ? 'home' : 'onboarding');
   }, [onboardingComplete]);
-
-  // Pro unlock handler (for promo codes)
-  const handleUnlockPro = useCallback(async () => {
-    setIsPro(true);
-    await AsyncStorage.setItem(STORAGE_KEYS.IS_PRO, 'true');
-  }, []);
 
   // Paywall handlers
   const showPaywall = useCallback((from: Screen) => {
@@ -309,7 +322,7 @@ function AppContent() {
           onOpenPaywall={() => showPaywall('settings')}
           seenCount={seenCount}
           onOpenHelp={() => setScreen('help')}
-          onUnlockPro={handleUnlockPro}
+          onEraseAllData={handleEraseAllData}
         />
       )}
       {screen === 'review' && (

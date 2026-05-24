@@ -24,6 +24,7 @@ interface SettingsScreenProps {
   onOpenPaywall: () => void;
   seenCount: number;
   onOpenHelp: () => void;
+  onEraseAllData: () => void;
 }
 
 export function SettingsScreen({
@@ -39,6 +40,7 @@ export function SettingsScreen({
   onOpenPaywall,
   seenCount,
   onOpenHelp,
+  onEraseAllData,
 }: SettingsScreenProps) {
   const t = useColors();
   const { mode, setMode, isDark } = useTheme();
@@ -95,6 +97,32 @@ export function SettingsScreen({
 
   const handleManageSubscription = () => {
     Linking.openURL('https://apps.apple.com/account/subscriptions');
+  };
+
+  const handleEraseAllData = () => {
+    Alert.alert(
+      'Erase All Data?',
+      'This clears your stats, seen-photo history, preferences, and onboarding state stored by Pikpik on this device. Your actual photos are not touched. Your Pro subscription, if active, is not affected.\n\nThis cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Erase Everything',
+          style: 'destructive',
+          onPress: () => {
+            // Second confirmation — Apple's reviewers expect double-confirm
+            // for irreversible destructive actions.
+            Alert.alert(
+              'Are you sure?',
+              'Last chance — this will reset Pikpik to a fresh-install state.',
+              [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Yes, erase', style: 'destructive', onPress: onEraseAllData },
+              ]
+            );
+          },
+        },
+      ]
+    );
   };
 
   const themeModes: { value: ThemeMode; label: string; icon: string }[] = [
@@ -278,6 +306,21 @@ export function SettingsScreen({
           </TouchableOpacity>
         </View>
 
+        {/* Danger Zone */}
+        <Text style={[styles.sectionTitle, { color: t.textMuted }]}>DANGER ZONE</Text>
+        <View style={[styles.card, { backgroundColor: t.surface }]}>
+          <TouchableOpacity style={styles.linkRow} onPress={handleEraseAllData}>
+            <View style={styles.settingInfo}>
+              <Ionicons name="trash-bin-outline" size={22} color={t.error} />
+              <Text style={[styles.settingLabel, { color: t.error }]}>Erase All Data</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={t.textMuted} />
+          </TouchableOpacity>
+        </View>
+        <Text style={[styles.dangerNote, { color: t.textMuted }]}>
+          Resets Pikpik to a fresh-install state on this device. Your photos and your Pro subscription are not affected.
+        </Text>
+
         {/* About Section */}
         <View style={styles.aboutSection}>
           <PickHeartLogo size={48} darkMode={isDark} />
@@ -326,6 +369,7 @@ const styles = StyleSheet.create({
   resetButtons: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
   resetButton: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, padding: spacing.md, borderRadius: radius.xl },
   resetText: { ...typography.bodySm, fontWeight: '600' },
+  dangerNote: { ...typography.caption, marginTop: spacing.xs, marginHorizontal: spacing.xs },
   aboutSection: { alignItems: 'center', paddingTop: spacing.xxxl, paddingBottom: spacing.xl },
   aboutName: { ...typography.titleLg, marginTop: spacing.sm },
   aboutTagline: { ...typography.bodySm, marginTop: 2 },

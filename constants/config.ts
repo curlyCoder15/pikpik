@@ -40,3 +40,9 @@ export const BRAND = {
   website: 'https://pikpik.app',
   support: 'hello@pikpik.app',
 } as const;
+
+export const URLS = {
+  TERMS: 'https://simransachdeva.com/pikpik/terms',
+  PRIVACY: 'https://simransachdeva.com/pikpik/privacy',
+  SUPPORT: 'https://simransachdeva.com/pikpik/support',
+} as const;

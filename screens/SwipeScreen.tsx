@@ -5,6 +5,7 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as MediaLibrary from 'expo-media-library';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as Haptics from 'expo-haptics';
 import { typography, spacing, radius } from '../constants/tokens';
 import { CONFIG } from '../constants/config';
@@ -114,7 +115,7 @@ export function SwipeScreen({
       const dateRange = getDateRange(dateFilter);
       
       // Determine media type
-      let mediaTypeFilter: MediaLibrary.MediaType | MediaLibrary.MediaType[];
+      let mediaTypeFilter: MediaLibrary.MediaTypeValue | MediaLibrary.MediaTypeValue[];
       if (mediaType === 'photo') {
         mediaTypeFilter = MediaLibrary.MediaType.photo;
       } else if (mediaType === 'video') {
@@ -158,13 +159,15 @@ export function SwipeScreen({
           unseen.map(async (asset) => {
             try {
               const info = await MediaLibrary.getAssetInfoAsync(asset);
-              return { ...asset, fileSize: info.fileSize };
+              const localUri = info.localUri ?? asset.uri;
+              const fileInfo = await FileSystem.getInfoAsync(localUri);
+              return { ...asset, fileSize: fileInfo.exists ? fileInfo.size : undefined };
             } catch {
               return { ...asset, fileSize: undefined };
             }
           })
         );
-        
+
         // Apply size filter
         unseen = assetsWithInfo.filter(a => {
           if (!a.fileSize) return false;
@@ -179,7 +182,9 @@ export function SwipeScreen({
           firstFew.map(async (asset) => {
             try {
               const info = await MediaLibrary.getAssetInfoAsync(asset);
-              return { ...asset, fileSize: info.fileSize };
+              const localUri = info.localUri ?? asset.uri;
+              const fileInfo = await FileSystem.getInfoAsync(localUri);
+              return { ...asset, fileSize: fileInfo.exists ? fileInfo.size : undefined };
             } catch {
               return { ...asset, fileSize: undefined };
             }

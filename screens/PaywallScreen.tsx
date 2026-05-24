@@ -1,11 +1,12 @@
 import React, { useRef, useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Dimensions, Animated, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Dimensions, Animated, ActivityIndicator, Alert, Linking } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PurchasesOffering, PurchasesPackage } from 'react-native-purchases';
 import { PickHeartLogo } from '../components/PickHeartLogo';
 import { typography, spacing, radius } from '../constants/tokens';
+import { URLS } from '../constants/config';
 import { useColors } from '../hooks/useColors';
 import { useTheme } from '../context/ThemeContext';
 import { getOfferings, purchasePackage, restorePurchases, getPackageByType } from '../services/purchases';
@@ -300,8 +301,18 @@ export function PaywallScreen({ onClose, onPurchaseSuccess }: PaywallScreenProps
         </TouchableOpacity>
 
         <Text style={[styles.disclaimer, { color: t.textMuted }]}>
-          Cancel anytime. Subscription auto-renews.
+          Subscriptions auto-renew until cancelled. Cancel anytime in the App Store.
         </Text>
+
+        <View style={styles.legalLinks}>
+          <TouchableOpacity onPress={() => Linking.openURL(URLS.TERMS)}>
+            <Text style={[styles.legalLink, { color: t.textMuted }]}>Terms of Use</Text>
+          </TouchableOpacity>
+          <Text style={[styles.legalDot, { color: t.textMuted }]}>·</Text>
+          <TouchableOpacity onPress={() => Linking.openURL(URLS.PRIVACY)}>
+            <Text style={[styles.legalLink, { color: t.textMuted }]}>Privacy Policy</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     </View>
   );
@@ -341,4 +352,7 @@ const styles = StyleSheet.create({
   restoreButton: { alignItems: 'center', paddingVertical: spacing.sm, minHeight: 40, justifyContent: 'center' },
   restoreText: { ...typography.bodySm },
   disclaimer: { ...typography.caption, textAlign: 'center', marginTop: spacing.xs },
+  legalLinks: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: spacing.xs, gap: spacing.xs },
+  legalLink: { ...typography.caption, textDecorationLine: 'underline' },
+  legalDot: { ...typography.caption },
 });

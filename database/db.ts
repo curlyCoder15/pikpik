@@ -183,6 +183,12 @@ export async function resetSeenHistory(): Promise<void> {
   await database.runAsync('DELETE FROM seen_photos');
 }
 
+// Wipe every table — used by Settings → Erase All Data
+export async function eraseAllData(): Promise<void> {
+  const database = await getDatabase();
+  await database.execAsync('DELETE FROM seen_photos;');
+}
+
 // Reset seen history for a specific album
 export async function resetAlbumSeenHistory(albumId: string): Promise<void> {
   const database = await getDatabase();

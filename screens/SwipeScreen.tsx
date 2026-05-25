@@ -3,6 +3,8 @@ import { View, Text, StyleSheet, TouchableOpacity, Dimensions, Animated, PanResp
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Ionicons } from '@expo/vector-icons';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { runOnJS } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as MediaLibrary from 'expo-media-library';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -377,6 +379,22 @@ export function SwipeScreen({
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
+  // iOS edge-swipe-back: trigger onBack when the user pans right from the
+  // left edge of the screen. Lives in a 24px-wide zone on the left so it
+  // never conflicts with the photo card's pan responder in the middle.
+  const backSwipeGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetX(15)
+        .failOffsetY([-20, 20])
+        .onEnd((e) => {
+          if (e.translationX > 60) {
+            runOnJS(onBack)();
+          }
+        }),
+    [onBack]
+  );
+
   return (
     <View style={[styles.container, { backgroundColor: t.bg, paddingTop: insets.top }]}>
       <View style={styles.header}>
@@ -584,6 +602,11 @@ export function SwipeScreen({
         onSelectFilter={handleSelectSizeFilter}
         currentFilter={sizeFilter}
       />
+
+      {/* Edge-swipe-back zone. Transparent, 24px wide, left edge only. */}
+      <GestureDetector gesture={backSwipeGesture}>
+        <View style={styles.backSwipeZone} />
+      </GestureDetector>
     </View>
   );
 }
@@ -636,4 +659,5 @@ const styles = StyleSheet.create({
   btn: { width: 52, height: 52, borderRadius: 100, alignItems: 'center', justifyContent: 'center' },
   btnMid: { width: 56, height: 56 },
   btnLarge: { width: 64, height: 64 },
+  backSwipeZone: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 24, zIndex: 50 },
 });

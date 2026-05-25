@@ -306,27 +306,20 @@ export function SettingsScreen({
           </TouchableOpacity>
         </View>
 
-        {/* Danger Zone */}
-        <Text style={[styles.sectionTitle, { color: t.textMuted }]}>DANGER ZONE</Text>
-        <View style={[styles.card, { backgroundColor: t.surface }]}>
-          <TouchableOpacity style={styles.linkRow} onPress={handleEraseAllData}>
-            <View style={styles.settingInfo}>
-              <Ionicons name="trash-bin-outline" size={22} color={t.error} />
-              <Text style={[styles.settingLabel, { color: t.error }]}>Erase All Data</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={20} color={t.textMuted} />
-          </TouchableOpacity>
-        </View>
-        <Text style={[styles.dangerNote, { color: t.textMuted }]}>
-          Resets Pikpik to a fresh-install state — every photo becomes reviewable again. Your photos and Pro subscription are not touched.
-        </Text>
-
-        {/* About Section */}
+        {/* About Section — long-press the version number to trigger the
+            (otherwise hidden) Erase All Data flow. Used for QA + tester
+            resets; invisible to regular App Store users. */}
         <View style={styles.aboutSection}>
           <PickHeartLogo size={48} darkMode={isDark} />
           <Text style={[styles.aboutName, { color: t.text }]}>{BRAND.name}</Text>
           <Text style={[styles.aboutTagline, { color: t.textMuted }]}>{BRAND.tagline}</Text>
-          <Text style={[styles.aboutVersion, { color: t.textMuted }]}>Version 1.0.0</Text>
+          <TouchableOpacity
+            onLongPress={handleEraseAllData}
+            delayLongPress={1200}
+            activeOpacity={1}
+          >
+            <Text style={[styles.aboutVersion, { color: t.textMuted }]}>Version 1.0.0</Text>
+          </TouchableOpacity>
         </View>
       </ScrollView>
     </View>

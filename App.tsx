@@ -29,6 +29,7 @@ const STORAGE_KEYS = {
   TOTAL_FAVED: '@pikpik/total_faved',
   HAPTICS_ENABLED: '@pikpik/haptics_enabled',
   IS_PRO: '@pikpik/is_pro',
+  SWIPE_FILTERS: '@pikpik/swipe_filters',
 };
 
 function AppContent() {

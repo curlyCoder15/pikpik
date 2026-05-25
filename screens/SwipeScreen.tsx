@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as MediaLibrary from 'expo-media-library';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Haptics from 'expo-haptics';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { typography, spacing, radius } from '../constants/tokens';
 import { CONFIG } from '../constants/config';
 import { AlbumPickerModal, AlbumWithCover } from '../components/AlbumPickerModal';
@@ -20,6 +21,15 @@ const CARD_WIDTH = SCREEN_WIDTH - 48;
 const CARD_HEIGHT = CARD_WIDTH * (4 / 3);
 const SWIPE_THRESHOLD = SCREEN_WIDTH * 0.22;
 const SWIPE_OUT_DURATION = 180;
+const FILTERS_STORAGE_KEY = '@pikpik/swipe_filters';
+
+type PersistedFilters = {
+  album: AlbumWithCover | null;
+  date: DateFilter;
+  size: SizeFilter;
+  sort: 'newest' | 'oldest';
+  mediaType: 'all' | 'photo' | 'video';
+};
 
 interface AssetWithInfo extends MediaLibrary.Asset {
   fileSize?: number;
@@ -83,6 +93,7 @@ export function SwipeScreen({
   const [sizeFilter, setSizeFilter] = useState<SizeFilter>({ type: 'all' });
   const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest');
   const [mediaType, setMediaType] = useState<'all' | 'photo' | 'video'>('all');
+  const [filtersHydrated, setFiltersHydrated] = useState(false);
   
   const position = useRef(new Animated.ValueXY()).current;
   const swipingLock = useRef(false);
@@ -92,7 +103,45 @@ export function SwipeScreen({
   const isVideo = current?.mediaType === 'video';
 
   useEffect(() => { checkPermission(); }, []);
-  useEffect(() => { if (hasPermission) loadPhotos(); }, [hasPermission, selectedAlbum, sortOrder, dateFilter, sizeFilter, mediaType]);
+
+  // Hydrate persisted filter state on mount so the screen remembers what the
+  // user picked across navigations.
+  useEffect(() => {
+    (async () => {
+      try {
+        const raw = await AsyncStorage.getItem(FILTERS_STORAGE_KEY);
+        if (raw) {
+          const f = JSON.parse(raw) as Partial<PersistedFilters>;
+          if (f.album !== undefined) setSelectedAlbum(f.album);
+          if (f.date) setDateFilter(f.date);
+          if (f.size) setSizeFilter(f.size);
+          if (f.sort) setSortOrder(f.sort);
+          if (f.mediaType) setMediaType(f.mediaType);
+        }
+      } catch {}
+      setFiltersHydrated(true);
+    })();
+  }, []);
+
+  // Persist filter state on change (only after hydration so the initial
+  // defaults don't overwrite the saved values).
+  useEffect(() => {
+    if (!filtersHydrated) return;
+    const payload: PersistedFilters = {
+      album: selectedAlbum,
+      date: dateFilter,
+      size: sizeFilter,
+      sort: sortOrder,
+      mediaType,
+    };
+    AsyncStorage.setItem(FILTERS_STORAGE_KEY, JSON.stringify(payload)).catch(() => {});
+  }, [filtersHydrated, selectedAlbum, dateFilter, sizeFilter, sortOrder, mediaType]);
+
+  // Only load photos once filters are hydrated, to avoid a wasted load with
+  // default filters followed by a second load with persisted filters.
+  useEffect(() => {
+    if (hasPermission && filtersHydrated) loadPhotos();
+  }, [hasPermission, filtersHydrated, selectedAlbum, sortOrder, dateFilter, sizeFilter, mediaType]);
   useEffect(() => {
     // Prefetch next images (not videos)
     if (assets.length > 1) {

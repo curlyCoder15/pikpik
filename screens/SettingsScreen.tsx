@@ -101,8 +101,8 @@ export function SettingsScreen({
 
   const handleEraseAllData = () => {
     Alert.alert(
-      'Erase All Data?',
-      'This clears your stats, seen-photo history, preferences, and onboarding state stored by Pikpik on this device. Your actual photos are not touched. Your Pro subscription, if active, is not affected.\n\nThis cannot be undone.',
+      'Start Over?',
+      'This clears your stats, seen-photo history, filters, preferences, and onboarding state. Every photo in your library will appear again in the swipe deck — like a fresh install.\n\nWhat is NOT touched:\n• Your actual photos\n• Your Pro subscription (if active)\n\nThis cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -113,7 +113,7 @@ export function SettingsScreen({
             // for irreversible destructive actions.
             Alert.alert(
               'Are you sure?',
-              'Last chance — this will reset Pikpik to a fresh-install state.',
+              "Last chance. You'll be back at the onboarding screen and every photo will be ready to review again.",
               [
                 { text: 'Cancel', style: 'cancel' },
                 { text: 'Yes, erase', style: 'destructive', onPress: onEraseAllData },
@@ -318,7 +318,7 @@ export function SettingsScreen({
           </TouchableOpacity>
         </View>
         <Text style={[styles.dangerNote, { color: t.textMuted }]}>
-          Resets Pikpik to a fresh-install state on this device. Your photos and your Pro subscription are not affected.
+          Resets Pikpik to a fresh-install state — every photo becomes reviewable again. Your photos and Pro subscription are not touched.
         </Text>
 
         {/* About Section */}

@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Dimensions, Animated, ActivityIndicator, Alert, Linking } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Dimensions, Animated, ActivityIndicator, Alert, Linking } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -162,16 +162,21 @@ export function PaywallScreen({ onClose, onPurchaseSuccess }: PaywallScreenProps
       </TouchableOpacity>
 
       {/* Content */}
-      <Animated.View 
+      <Animated.View
         style={[
-          styles.content, 
-          { 
+          styles.content,
+          {
             paddingTop: insets.top + 60,
             opacity: fadeAnim,
             transform: [{ translateY: slideAnim }],
-          }
+          },
         ]}
       >
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+        >
         {/* Header */}
         <Animated.View style={[styles.header, { transform: [{ scale: scaleAnim }] }]}>
           <PickHeartLogo size={56} darkMode={isDark} />
@@ -223,7 +228,7 @@ export function PaywallScreen({ onClose, onPurchaseSuccess }: PaywallScreenProps
                   key={plan.id}
                   style={[
                     styles.planCard,
-                    { 
+                    {
                       backgroundColor: isSelected ? `${t.terracotta}10` : t.surface,
                       borderColor: isSelected ? t.terracotta : t.border,
                       borderWidth: isSelected ? 2 : 1,
@@ -232,13 +237,15 @@ export function PaywallScreen({ onClose, onPurchaseSuccess }: PaywallScreenProps
                   onPress={() => setSelectedPlan(plan.id)}
                   activeOpacity={0.8}
                 >
-                  {plan.badge && (
-                    <View style={[styles.planBadge, { backgroundColor: t.terracotta }]}>
-                      <Text style={styles.planBadgeText}>{plan.badge}</Text>
+                  <View style={styles.planLeft}>
+                    <View style={styles.planLabelRow}>
+                      <Text style={[styles.planLabel, { color: t.text }]}>{plan.label}</Text>
+                      {plan.badge && (
+                        <View style={[styles.planBadge, { backgroundColor: t.terracotta }]}>
+                          <Text style={styles.planBadgeText}>{plan.badge}</Text>
+                        </View>
+                      )}
                     </View>
-                  )}
-                  <View style={styles.planHeader}>
-                    <Text style={[styles.planLabel, { color: t.text }]}>{plan.label}</Text>
                     {plan.savings && (
                       <Text style={[styles.planSavings, { color: t.success }]}>{plan.savings}</Text>
                     )}
@@ -247,16 +254,12 @@ export function PaywallScreen({ onClose, onPurchaseSuccess }: PaywallScreenProps
                     <Text style={[styles.planPrice, { color: t.text }]}>{price}</Text>
                     <Text style={[styles.planPeriod, { color: t.textMuted }]}>{formatPeriod(plan.id)}</Text>
                   </View>
-                  {isSelected && (
-                    <View style={[styles.selectedCheck, { backgroundColor: t.terracotta }]}>
-                      <Ionicons name="checkmark" size={14} color="#fff" />
-                    </View>
-                  )}
                 </TouchableOpacity>
               );
             })}
           </View>
         )}
+        </ScrollView>
       </Animated.View>
 
       {/* Footer */}
@@ -323,6 +326,8 @@ const styles = StyleSheet.create({
   bgGradient: { position: 'absolute', top: 0, left: 0, right: 0, height: 300 },
   closeButton: { position: 'absolute', right: spacing.md, zIndex: 10, padding: spacing.xs },
   content: { flex: 1, paddingHorizontal: spacing.xl },
+  scroll: { flex: 1 },
+  scrollContent: { paddingBottom: spacing.md },
   header: { alignItems: 'center', marginBottom: spacing.xl },
   title: { ...typography.displayMd, marginTop: spacing.md },
   subtitle: { ...typography.body, marginTop: spacing.xs, textAlign: 'center' },
@@ -333,16 +338,16 @@ const styles = StyleSheet.create({
   loadingContainer: { alignItems: 'center', paddingVertical: spacing.xl },
   loadingText: { marginTop: spacing.md, ...typography.body },
   plans: { gap: spacing.sm },
-  planCard: { flexDirection: 'row', alignItems: 'center', padding: spacing.md, borderRadius: radius.xl, position: 'relative', overflow: 'hidden' },
-  planBadge: { position: 'absolute', top: 0, right: 0, paddingHorizontal: 10, paddingVertical: 4, borderBottomLeftRadius: radius.md },
+  planCard: { flexDirection: 'row', alignItems: 'center', padding: spacing.md, borderRadius: radius.xl, gap: spacing.sm },
+  planLeft: { flex: 1, gap: 2 },
+  planLabelRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' },
+  planBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
   planBadgeText: { color: '#fff', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
-  planHeader: { flex: 1 },
   planLabel: { ...typography.titleMd },
-  planSavings: { ...typography.bodySm, fontWeight: '600', marginTop: 2 },
+  planSavings: { ...typography.bodySm, fontWeight: '600' },
   planPricing: { alignItems: 'flex-end' },
   planPrice: { ...typography.titleLg, fontWeight: '700' },
   planPeriod: { ...typography.bodySm },
-  selectedCheck: { position: 'absolute', left: spacing.md, width: 22, height: 22, borderRadius: 11, justifyContent: 'center', alignItems: 'center' },
   footer: { paddingHorizontal: spacing.xl, paddingTop: spacing.md },
   purchaseButton: { borderRadius: radius.xl, overflow: 'hidden', marginBottom: spacing.md },
   buttonDisabled: { opacity: 0.7 },

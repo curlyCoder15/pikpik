@@ -182,9 +182,9 @@ export function HomeScreen({
             <View style={[styles.emptyIcon, { backgroundColor: t.surface }]}>
               <Ionicons name="sparkles-outline" size={48} color={t.textMuted} />
             </View>
-            <Text style={[styles.emptyTitle, { color: t.text }]}>Ready to declutter?</Text>
+            <Text style={[styles.emptyTitle, { color: t.text }]}>Your library's waiting.</Text>
             <Text style={[styles.emptySubtitle, { color: t.textSub }]}>
-              Swipe left to delete, right to keep, up to favorite
+              Left to delete. Right to keep. Up to favorite. That's the whole app.
             </Text>
           </View>
         ) : (

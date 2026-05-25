@@ -481,22 +481,28 @@ export function SwipeScreen({
       <View style={styles.cardContainer}>
         {isLoading ? (
           <View style={[styles.placeholder, { backgroundColor: t.surface }]}>
-            <Text style={{ color: t.textMuted }}>Loading...</Text>
+            <Text style={{ color: t.textMuted }}>Pulling up your photos…</Text>
           </View>
         ) : !hasPermission ? (
           <View style={[styles.placeholder, { backgroundColor: t.surface }]}>
             <Ionicons name="lock-closed" size={48} color={t.textMuted} />
-            <Text style={{ color: t.textMuted, marginTop: 16 }}>Photo access required</Text>
+            <Text style={{ color: t.text, marginTop: 16, fontWeight: '600', textAlign: 'center' }}>
+              Photos are locked
+            </Text>
+            <Text style={[styles.emptySubtext, { color: t.textMuted }]}>
+              Open Settings → Pikpik → Photos and turn on All Photos so the deck has something to show.
+            </Text>
           </View>
         ) : !current ? (
           <View style={[styles.placeholder, { backgroundColor: t.surface }]}>
-            <Ionicons name="checkmark-circle" size={48} color={t.success} />
-            <Text style={{ color: t.text, marginTop: 16, fontWeight: '600' }}>All caught up! 🎉</Text>
+            <Ionicons name="leaf-outline" size={48} color={t.success} />
+            <Text style={{ color: t.text, marginTop: 16, fontWeight: '600' }}>
+              {totalInAlbum === 0 ? 'Nothing here yet' : 'You did it.'}
+            </Text>
             <Text style={[styles.emptySubtext, { color: t.textMuted }]}>
-              {totalInAlbum === 0 
-                ? `No ${mediaType !== 'all' ? mediaType + 's' : 'media'} found`
-                : `You've reviewed everything`
-              }
+              {totalInAlbum === 0
+                ? `No ${mediaType !== 'all' ? mediaType + 's' : 'photos'} match these filters. Try a different album or date.`
+                : `Every photo in this view is sorted. Pick another album or year to keep going.`}
             </Text>
             <View style={styles.emptyActions}>
               <TouchableOpacity 

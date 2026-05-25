@@ -182,9 +182,9 @@ export function ReviewScreen({
       ) : assets.length === 0 ? (
         <View style={styles.emptyState}>
           <Ionicons name="checkmark-circle" size={64} color={t.success} />
-          <Text style={[styles.emptyTitle, { color: t.text }]}>No pending deletes</Text>
+          <Text style={[styles.emptyTitle, { color: t.text }]}>Nothing in the queue.</Text>
           <Text style={[styles.emptySubtitle, { color: t.textMuted }]}>
-            Photos you swipe left on will appear here
+            Photos you swipe left land here first. Nothing is deleted until you confirm.
           </Text>
         </View>
       ) : (

@@ -30,6 +30,43 @@ export async function checkProStatus(): Promise<boolean> {
   }
 }
 
+// Friendly description of the currently active Pro plan, or null if not Pro.
+// Used by Settings to show "Pikpik Pro · Yearly · Renews Mar 12, 2027".
+export type ProPlanInfo = {
+  productId: string;
+  planLabel: 'Weekly' | 'Yearly' | 'Lifetime' | 'Pro';
+  expirationDate: Date | null;  // null for lifetime
+  willRenew: boolean;
+  isSandbox: boolean;
+  inTrial: boolean;
+};
+
+export async function getCurrentPlanInfo(): Promise<ProPlanInfo | null> {
+  try {
+    const customerInfo = await Purchases.getCustomerInfo();
+    const ent = customerInfo.entitlements.active[ENTITLEMENT_ID];
+    if (!ent) return null;
+
+    const productId = ent.productIdentifier;
+    let planLabel: ProPlanInfo['planLabel'] = 'Pro';
+    if (productId.includes('weekly')) planLabel = 'Weekly';
+    else if (productId.includes('yearly') || productId.includes('annual')) planLabel = 'Yearly';
+    else if (productId.includes('lifetime')) planLabel = 'Lifetime';
+
+    return {
+      productId,
+      planLabel,
+      expirationDate: ent.expirationDate ? new Date(ent.expirationDate) : null,
+      willRenew: ent.willRenew,
+      isSandbox: ent.isSandbox,
+      inTrial: ent.periodType === 'TRIAL',
+    };
+  } catch (e) {
+    console.log('getCurrentPlanInfo error:', e);
+    return null;
+  }
+}
+
 // Get available packages/offerings
 export async function getOfferings(): Promise<PurchasesOffering | null> {
   try {

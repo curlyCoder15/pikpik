@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Switch, Alert, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -9,6 +9,7 @@ import { BRAND } from '../constants/config';
 import { PickHeartLogo } from '../components/PickHeartLogo';
 import { useColors } from '../hooks/useColors';
 import { useTheme } from '../context/ThemeContext';
+import { getCurrentPlanInfo, type ProPlanInfo } from '../services/purchases';
 
 type ThemeMode = 'light' | 'dark' | 'system';
 
@@ -75,6 +76,35 @@ export function SettingsScreen({
   const { mode, setMode, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const totalProcessed = totalDeleted + totalKept + totalFaved;
+
+  const [planInfo, setPlanInfo] = useState<ProPlanInfo | null>(null);
+  useEffect(() => {
+    if (isPro) {
+      getCurrentPlanInfo().then(setPlanInfo);
+    } else {
+      setPlanInfo(null);
+    }
+  }, [isPro]);
+
+  // Compose the subtitle shown under "Pikpik Pro" on the Pro card.
+  // Examples:
+  //   "Lifetime — yours forever"
+  //   "Yearly · Renews Mar 12, 2027"
+  //   "Weekly · Expires today (cancelled)"  (when willRenew=false)
+  //   "7-day free trial · ends Jun 1, 2026"
+  const proSubtitle = (() => {
+    if (!planInfo) return 'Unlimited swipes active';
+    if (planInfo.planLabel === 'Lifetime') return 'Lifetime — yours forever';
+    const dateStr = planInfo.expirationDate
+      ? planInfo.expirationDate.toLocaleDateString(undefined, {
+          month: 'short', day: 'numeric', year: 'numeric',
+        })
+      : null;
+    if (planInfo.inTrial && dateStr) return `Free trial · ends ${dateStr}`;
+    if (planInfo.willRenew && dateStr) return `${planInfo.planLabel} · Renews ${dateStr}`;
+    if (!planInfo.willRenew && dateStr) return `${planInfo.planLabel} · Expires ${dateStr}`;
+    return `${planInfo.planLabel} subscription`;
+  })();
 
   const handleResetStats = () => {
     Alert.alert(
@@ -220,8 +250,15 @@ export function SettingsScreen({
                 <Ionicons name="star" size={20} color="#fff" />
               </View>
               <View style={styles.proInfo}>
-                <Text style={[styles.proTitle, { color: t.text }]}>Pikpik Pro</Text>
-                <Text style={[styles.proSubtitle, { color: t.textMuted }]}>Unlimited swipes active</Text>
+                <View style={styles.proTitleRow}>
+                  <Text style={[styles.proTitle, { color: t.text }]}>Pikpik Pro</Text>
+                  {planInfo?.isSandbox && (
+                    <View style={[styles.sandboxBadge, { backgroundColor: t.warning }]}>
+                      <Text style={styles.sandboxBadgeText}>SANDBOX</Text>
+                    </View>
+                  )}
+                </View>
+                <Text style={[styles.proSubtitle, { color: t.textMuted }]}>{proSubtitle}</Text>
               </View>
             </View>
             <TouchableOpacity 
@@ -410,7 +447,10 @@ const styles = StyleSheet.create({
   proCardHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
   proIcon: { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
   proInfo: { flex: 1 },
+  proTitleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   proTitle: { ...typography.titleMd },
+  sandboxBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
+  sandboxBadgeText: { color: '#fff', fontSize: 9, fontWeight: '800', letterSpacing: 0.5 },
   proSubtitle: { ...typography.bodySm, marginTop: 2 },
   manageButton: { paddingVertical: spacing.sm, borderRadius: radius.lg, alignItems: 'center' },
   manageText: { ...typography.bodySm, fontWeight: '600' },

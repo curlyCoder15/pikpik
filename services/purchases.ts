@@ -85,11 +85,27 @@ export async function diagnoseOfferings(): Promise<OfferingsDiagnostic> {
 }
 
 // Purchase a package
-export async function purchasePackage(pkg: PurchasesPackage): Promise<{ success: boolean; customerInfo?: CustomerInfo; error?: string }> {
+export async function purchasePackage(pkg: PurchasesPackage): Promise<{
+  success: boolean;
+  customerInfo?: CustomerInfo;
+  error?: string;
+  entitlementMismatch?: { expected: string; activeIds: string[] };
+}> {
   try {
     const { customerInfo } = await Purchases.purchasePackage(pkg);
     const isPro = customerInfo.entitlements.active[ENTITLEMENT_ID] !== undefined;
-    return { success: isPro, customerInfo };
+    if (isPro) return { success: true, customerInfo };
+    // Apple charged successfully but RevenueCat says our expected entitlement
+    // is not active. Almost always a dashboard config bug (entitlement named
+    // differently, or products not attached to it). Surface it.
+    return {
+      success: false,
+      customerInfo,
+      entitlementMismatch: {
+        expected: ENTITLEMENT_ID,
+        activeIds: Object.keys(customerInfo.entitlements.active),
+      },
+    };
   } catch (e: any) {
     if (e.userCancelled) {
       return { success: false, error: 'cancelled' };
@@ -100,11 +116,20 @@ export async function purchasePackage(pkg: PurchasesPackage): Promise<{ success:
 }
 
 // Restore purchases
-export async function restorePurchases(): Promise<{ success: boolean; isPro: boolean; error?: string }> {
+export async function restorePurchases(): Promise<{
+  success: boolean;
+  isPro: boolean;
+  error?: string;
+  activeEntitlementIds?: string[];
+}> {
   try {
     const customerInfo = await Purchases.restorePurchases();
     const isPro = customerInfo.entitlements.active[ENTITLEMENT_ID] !== undefined;
-    return { success: true, isPro };
+    return {
+      success: true,
+      isPro,
+      activeEntitlementIds: Object.keys(customerInfo.entitlements.active),
+    };
   } catch (e: any) {
     console.log('Restore error:', e);
     return { success: false, isPro: false, error: e.message || 'Restore failed' };

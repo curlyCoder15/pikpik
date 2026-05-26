@@ -114,7 +114,28 @@ export function PaywallScreen({ onClose, onPurchaseSuccess }: PaywallScreenProps
 
     if (result.success) {
       onPurchaseSuccess();
-    } else if (result.error && result.error !== 'cancelled') {
+      return;
+    }
+
+    if (result.entitlementMismatch) {
+      // Apple charged but RC didn't activate the entitlement we look for.
+      // This is the silent-failure case — give the user (and any tester)
+      // an actionable explanation instead of an empty paywall.
+      const { expected, activeIds } = result.entitlementMismatch;
+      const found = activeIds.length === 0
+        ? '(none active)'
+        : activeIds.join(', ');
+      Alert.alert(
+        'Purchase recorded — but Pro didn\'t unlock',
+        `Apple confirmed the purchase, but the entitlement "${expected}" isn't active in RevenueCat. ` +
+        `Active entitlements found: ${found}. ` +
+        `\n\nFix in RevenueCat: ensure your entitlement identifier is exactly "${expected}" (lowercase, no spaces) and all three products are attached to it. Then hit Restore Purchases below.`,
+        [{ text: 'OK' }]
+      );
+      return;
+    }
+
+    if (result.error && result.error !== 'cancelled') {
       Alert.alert('Purchase Failed', result.error);
     }
   };
@@ -127,11 +148,30 @@ export function PaywallScreen({ onClose, onPurchaseSuccess }: PaywallScreenProps
     if (result.isPro) {
       Alert.alert('Welcome back! 🎉', 'Your Pro access has been restored.');
       onPurchaseSuccess();
-    } else if (result.success) {
-      Alert.alert('No Purchases Found', 'We couldn\'t find any previous purchases to restore.');
-    } else {
-      Alert.alert('Restore Failed', result.error || 'Please try again.');
+      return;
     }
+
+    if (result.success) {
+      // Restore call worked but didn't activate our expected entitlement.
+      const active = result.activeEntitlementIds ?? [];
+      if (active.length > 0) {
+        // Apple returned entitlements but none is "pro" — naming mismatch.
+        Alert.alert(
+          'Found purchases — but Pro didn\'t unlock',
+          `RevenueCat returned active entitlements: ${active.join(', ')}. ` +
+          `The app is looking for "pro" (lowercase, no spaces). ` +
+          `Fix in RevenueCat → Entitlements: rename the active entitlement to "pro" or attach products to a "pro" entitlement.`
+        );
+      } else {
+        Alert.alert(
+          'No purchases found',
+          'We couldn\'t find any previous purchases on this Apple ID. If you bought on a different account, sign in with that one first.'
+        );
+      }
+      return;
+    }
+
+    Alert.alert('Restore Failed', result.error || 'Please try again.');
   };
 
   const formatPrice = (pkg: PurchasesPackage | null | undefined): string => {

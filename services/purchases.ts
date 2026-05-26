@@ -41,6 +41,49 @@ export async function getOfferings(): Promise<PurchasesOffering | null> {
   }
 }
 
+// Diagnostic version — returns a structured report of what RevenueCat is
+// actually seeing. Used by the paywall to surface "why are prices blank"
+// without needing a Mac + Xcode console attached.
+export type OfferingsDiagnostic =
+  | { ok: true; offering: PurchasesOffering }
+  | { ok: false; reason: string; details: string };
+
+export async function diagnoseOfferings(): Promise<OfferingsDiagnostic> {
+  try {
+    const offerings = await Purchases.getOfferings();
+    if (offerings.current) {
+      const pkgCount = offerings.current.availablePackages.length;
+      if (pkgCount === 0) {
+        return {
+          ok: false,
+          reason: 'Current offering has no packages',
+          details: `Offering "${offerings.current.identifier}" is marked Current in RevenueCat but contains zero packages. In RC, open the offering and add packages with identifiers $rc_weekly, $rc_annual, $rc_lifetime mapped to your three products.`,
+        };
+      }
+      return { ok: true, offering: offerings.current };
+    }
+    const allIds = Object.keys(offerings.all);
+    if (allIds.length === 0) {
+      return {
+        ok: false,
+        reason: 'No offerings found in RevenueCat',
+        details: 'RevenueCat returned an empty offerings list. Either (a) the app is configured with the wrong RC API key, (b) RevenueCat has not synced products from App Store Connect yet (give it up to 6 hours after first IAP setup), or (c) you have not created an offering at all in the RC dashboard.',
+      };
+    }
+    return {
+      ok: false,
+      reason: 'No offering marked "Current" in RevenueCat',
+      details: `RevenueCat returned ${allIds.length} offering(s) (${allIds.join(', ')}) but none is marked as the Current offering. In RC → Offerings, click the three-dot menu on your offering and choose "Make Current".`,
+    };
+  } catch (e: any) {
+    return {
+      ok: false,
+      reason: 'RevenueCat threw an error',
+      details: e?.message ?? String(e),
+    };
+  }
+}
+
 // Purchase a package
 export async function purchasePackage(pkg: PurchasesPackage): Promise<{ success: boolean; customerInfo?: CustomerInfo; error?: string }> {
   try {

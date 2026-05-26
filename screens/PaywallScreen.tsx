@@ -9,7 +9,7 @@ import { typography, spacing, radius } from '../constants/tokens';
 import { URLS } from '../constants/config';
 import { useColors } from '../hooks/useColors';
 import { useTheme } from '../context/ThemeContext';
-import { getOfferings, purchasePackage, restorePurchases, getPackageByType } from '../services/purchases';
+import { diagnoseOfferings, purchasePackage, restorePurchases, getPackageByType, type OfferingsDiagnostic } from '../services/purchases';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -45,6 +45,7 @@ export function PaywallScreen({ onClose, onPurchaseSuccess }: PaywallScreenProps
   const [isLoading, setIsLoading] = useState(true);
   const [isPurchasing, setIsPurchasing] = useState(false);
   const [isRestoring, setIsRestoring] = useState(false);
+  const [diag, setDiag] = useState<OfferingsDiagnostic | null>(null);
   
   // Animations
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -70,8 +71,9 @@ export function PaywallScreen({ onClose, onPurchaseSuccess }: PaywallScreenProps
 
   const loadOfferings = async () => {
     setIsLoading(true);
-    const currentOffering = await getOfferings();
-    setOffering(currentOffering);
+    const result = await diagnoseOfferings();
+    setDiag(result);
+    setOffering(result.ok ? result.offering : null);
     setIsLoading(false);
   };
 
@@ -218,6 +220,19 @@ export function PaywallScreen({ onClose, onPurchaseSuccess }: PaywallScreenProps
             <ActivityIndicator size="large" color={t.terracotta} />
             <Text style={[styles.loadingText, { color: t.textMuted }]}>Loading plans...</Text>
           </View>
+        ) : !offering && diag && !diag.ok ? (
+          <View style={[styles.diagBox, { backgroundColor: `${t.error}10`, borderColor: t.error }]}>
+            <Ionicons name="warning-outline" size={28} color={t.error} />
+            <Text style={[styles.diagTitle, { color: t.error }]}>Plans couldn't load</Text>
+            <Text style={[styles.diagReason, { color: t.text }]}>{diag.reason}</Text>
+            <Text style={[styles.diagDetail, { color: t.textMuted }]}>{diag.details}</Text>
+            <TouchableOpacity
+              style={[styles.diagRetry, { borderColor: t.terracotta }]}
+              onPress={loadOfferings}
+            >
+              <Text style={[styles.diagRetryText, { color: t.terracotta }]}>Try again</Text>
+            </TouchableOpacity>
+          </View>
         ) : (
           <View style={styles.plans}>
             {plans.map((plan) => {
@@ -337,6 +352,25 @@ const styles = StyleSheet.create({
   featureText: { ...typography.body, fontWeight: '500' },
   loadingContainer: { alignItems: 'center', paddingVertical: spacing.xl },
   loadingText: { marginTop: spacing.md, ...typography.body },
+  diagBox: {
+    alignItems: 'center',
+    padding: spacing.lg,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    gap: spacing.xs,
+    marginVertical: spacing.md,
+  },
+  diagTitle: { ...typography.titleMd, marginTop: spacing.xs },
+  diagReason: { ...typography.body, fontWeight: '600', textAlign: 'center' },
+  diagDetail: { ...typography.bodySm, textAlign: 'center', marginTop: 4 },
+  diagRetry: {
+    marginTop: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.lg,
+    borderWidth: 1.5,
+  },
+  diagRetryText: { ...typography.bodySm, fontWeight: '700' },
   plans: { gap: spacing.sm },
   planCard: { flexDirection: 'row', alignItems: 'center', padding: spacing.md, borderRadius: radius.xl, gap: spacing.sm },
   planLeft: { flex: 1, gap: 2 },

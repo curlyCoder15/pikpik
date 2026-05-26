@@ -8,7 +8,7 @@ import * as MediaLibrary from 'expo-media-library';
 import { CONFIG } from './constants/config';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import * as db from './database/db';
-import { initializePurchases, checkProStatus } from './services/purchases';
+import { initializePurchases, checkProStatus, resetRevenueCatUser } from './services/purchases';
 import { SplashScreen } from './screens/SplashScreen';
 import { OnboardingScreen } from './screens/OnboardingScreen';
 import { HomeScreen } from './screens/HomeScreen';
@@ -62,21 +62,29 @@ function AppContent() {
       // Initialize RevenueCat
       await initializePurchases();
       
-      // Check Pro status from RevenueCat
+      // Check Pro status from RevenueCat. RC is the source of truth — when
+      // it returns 'pro' or 'free', we overwrite the local cache. Only
+      // 'unknown' (network error / SDK not configured) preserves the cache,
+      // so a user offline for one launch doesn't lose their Pro badge.
       const proStatus = await checkProStatus();
-      if (proStatus) {
+      const rcAuthoritative = proStatus === 'pro' || proStatus === 'free';
+      if (proStatus === 'pro') {
         setIsPro(true);
         await AsyncStorage.setItem(STORAGE_KEYS.IS_PRO, 'true');
+      } else if (proStatus === 'free') {
+        setIsPro(false);
+        await AsyncStorage.setItem(STORAGE_KEYS.IS_PRO, 'false');
       }
-      
+      // if 'unknown', loadPersistedState will fall back to the cached value.
+
       // Initialize database
       await db.getDatabase();
       const count = await db.getSeenCount();
       setSeenCount(count);
       setDbReady(true);
-      
+
       // Load other persisted state
-      await loadPersistedState();
+      await loadPersistedState(rcAuthoritative);
     } catch (e) {
       console.log('Init error:', e);
       setDbReady(true);
@@ -84,7 +92,7 @@ function AppContent() {
     }
   };
 
-  const loadPersistedState = async () => {
+  const loadPersistedState = async (rcAuthoritative: boolean = false) => {
     try {
       const [
         savedOnboarding,
@@ -122,8 +130,13 @@ function AppContent() {
       if (savedKept) setTotalKept(parseInt(savedKept, 10));
       if (savedFaved) setTotalFaved(parseInt(savedFaved, 10));
       if (savedHaptics !== null) setHapticsEnabled(savedHaptics !== 'false');
-      // Only use local isPro if RevenueCat didn't already set it
-      if (!isPro && savedIsPro === 'true') setIsPro(true);
+      // Only fall back to the local cache if RC couldn't be reached. When RC
+      // gave us a definitive yes/no, that answer wins — don't let a stale
+      // cached 'true' resurrect Pro after RC said the entitlement is free.
+      if (!rcAuthoritative) {
+        if (savedIsPro === 'true') setIsPro(true);
+        else if (savedIsPro === 'false') setIsPro(false);
+      }
 
       setIsReady(true);
     } catch (e) {
@@ -198,8 +211,14 @@ function AppContent() {
     await db.eraseAllData();
     // Wipe every AsyncStorage key we own
     await AsyncStorage.multiRemove(Object.values(STORAGE_KEYS));
-    // Reset all in-memory state. Note: RevenueCat entitlements (the real
-    // source of truth for Pro) are NOT wiped — purchases survive the wipe.
+    // Reset RC's anonymous user ID so testing as "a new user" actually works
+    // (otherwise the device's RC user persists across sandbox account changes,
+    // and the next launch reports the old Pro entitlement). Pro purchases
+    // remain on file with Apple — Restore Purchases on the paywall pulls them
+    // back to whatever the new anonymous RC user is.
+    await resetRevenueCatUser();
+    // Reset all in-memory state
+    setIsPro(false);
     setSwipesLeft(CONFIG.FREE_DAILY_SWIPES);
     setTotalDeleted(0);
     setTotalKept(0);

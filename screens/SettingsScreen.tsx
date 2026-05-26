@@ -202,7 +202,7 @@ export function SettingsScreen({
   const handleEraseAllData = () => {
     Alert.alert(
       'Start Over?',
-      'This clears your stats, seen-photo history, filters, preferences, and onboarding state. Every photo in your library will appear again in the swipe deck — like a fresh install.\n\nWhat is NOT touched:\n• Your actual photos\n• Your Pro subscription (if active)\n\nThis cannot be undone.',
+      'This clears your stats, seen-photo history, filters, preferences, and onboarding state. Every photo in your library will appear again in the swipe deck — like a fresh install.\n\nWhat is NOT touched:\n• Your actual photos\n• Your Pro subscription (still on file with Apple — tap "Restore Purchases" on the paywall to bring it back to this device)\n\nThis cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -213,7 +213,7 @@ export function SettingsScreen({
             // for irreversible destructive actions.
             Alert.alert(
               'Are you sure?',
-              "Last chance. You'll be back at the onboarding screen and every photo will be ready to review again.",
+              "Last chance. You'll be back at the onboarding screen, every photo will be ready to review again, and the device will look like a new install to RevenueCat.",
               [
                 { text: 'Cancel', style: 'cancel' },
                 { text: 'Yes, erase', style: 'destructive', onPress: onEraseAllData },

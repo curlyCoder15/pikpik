@@ -19,14 +19,34 @@ export async function initializePurchases(): Promise<void> {
   // }
 }
 
-// Check if user has Pro entitlement
-export async function checkProStatus(): Promise<boolean> {
+// Check if user has Pro entitlement.
+// 'pro'     - RC confirmed Pro is active
+// 'free'    - RC confirmed Pro is NOT active
+// 'unknown' - RC couldn't be reached (offline, misconfigured, etc.)
+// Callers should treat 'unknown' as "don't change local Pro state" — only
+// 'pro' / 'free' should overwrite the cached flag.
+export type ProStatus = 'pro' | 'free' | 'unknown';
+
+export async function checkProStatus(): Promise<ProStatus> {
   try {
     const customerInfo = await Purchases.getCustomerInfo();
-    return customerInfo.entitlements.active[ENTITLEMENT_ID] !== undefined;
+    return customerInfo.entitlements.active[ENTITLEMENT_ID] !== undefined ? 'pro' : 'free';
   } catch (e) {
     console.log('Error checking pro status:', e);
-    return false;
+    return 'unknown';
+  }
+}
+
+// Reset RevenueCat's anonymous user ID. Used by Settings → Erase All Data so
+// that a wipe truly gives the device a fresh RC identity for testing. Pro
+// purchases remain on file with Apple — Restore Purchases will pull them back
+// onto a new anonymous user ID.
+export async function resetRevenueCatUser(): Promise<void> {
+  try {
+    await Purchases.logOut();
+  } catch (e) {
+    // logOut throws if there's nothing to log out from. Safe to ignore.
+    console.log('Purchases.logOut() noop:', e);
   }
 }
 

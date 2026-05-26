@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Switch, Alert, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import * as Updates from 'expo-updates';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { typography, spacing, radius } from '../constants/tokens';
 import { BRAND } from '../constants/config';
@@ -10,6 +11,34 @@ import { useColors } from '../hooks/useColors';
 import { useTheme } from '../context/ThemeContext';
 
 type ThemeMode = 'light' | 'dark' | 'system';
+
+// Tiny relative-time helper for the build label. Avoids pulling in date-fns
+// just for this one string.
+function relativeTime(date: Date): string {
+  const ms = Date.now() - date.getTime();
+  const min = Math.floor(ms / 60000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min}m ago`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr}h ago`;
+  const day = Math.floor(hr / 24);
+  if (day < 30) return `${day}d ago`;
+  return date.toISOString().slice(0, 10);
+}
+
+// Returns a short label showing what code is currently running:
+//   "dev mode"       — Metro / __DEV__ build, not interesting for users
+//   "embedded build" — TestFlight/App Store build, no OTA applied yet
+//   "OTA abc12345 · 3h ago" — OTA bundle is running, with deploy time
+function getBuildLabel(): string {
+  if (__DEV__) return 'dev mode';
+  if (Updates.isEmbeddedLaunch) return 'embedded build';
+  const id = Updates.updateId?.slice(0, 8);
+  const created = Updates.createdAt;
+  if (id && created) return `OTA ${id} · ${relativeTime(created)}`;
+  if (id) return `OTA ${id}`;
+  return 'unknown build';
+}
 
 interface SettingsScreenProps {
   onBack: () => void;
@@ -97,6 +126,47 @@ export function SettingsScreen({
 
   const handleManageSubscription = () => {
     Linking.openURL('https://apps.apple.com/account/subscriptions');
+  };
+
+  const handleCheckForUpdates = async () => {
+    if (__DEV__) {
+      Alert.alert('Dev mode', 'OTA checks are disabled in dev builds.');
+      return;
+    }
+    try {
+      const result = await Updates.checkForUpdateAsync();
+      if (result.isAvailable) {
+        Alert.alert(
+          'Update available',
+          'A new version of Pikpik is ready to download.',
+          [
+            { text: 'Later', style: 'cancel' },
+            {
+              text: 'Download',
+              onPress: async () => {
+                try {
+                  await Updates.fetchUpdateAsync();
+                  Alert.alert(
+                    'Update downloaded',
+                    'Restart Pikpik to apply the new version.',
+                    [
+                      { text: 'Later', style: 'cancel' },
+                      { text: 'Restart now', onPress: () => Updates.reloadAsync() },
+                    ]
+                  );
+                } catch (e: any) {
+                  Alert.alert('Download failed', e?.message ?? 'Unknown error');
+                }
+              },
+            },
+          ]
+        );
+      } else {
+        Alert.alert("You're up to date", 'No new updates available.');
+      }
+    } catch (e: any) {
+      Alert.alert('Update check failed', e?.message ?? 'Unknown error');
+    }
   };
 
   const handleEraseAllData = () => {
@@ -320,6 +390,9 @@ export function SettingsScreen({
           >
             <Text style={[styles.aboutVersion, { color: t.textMuted }]}>Version 1.0.0</Text>
           </TouchableOpacity>
+          <TouchableOpacity onPress={handleCheckForUpdates} activeOpacity={0.6}>
+            <Text style={[styles.aboutBuild, { color: t.textMuted }]}>{getBuildLabel()}</Text>
+          </TouchableOpacity>
         </View>
       </ScrollView>
     </View>
@@ -367,4 +440,5 @@ const styles = StyleSheet.create({
   aboutName: { ...typography.titleLg, marginTop: spacing.sm },
   aboutTagline: { ...typography.bodySm, marginTop: 2 },
   aboutVersion: { ...typography.bodySm, marginTop: spacing.md },
+  aboutBuild: { ...typography.caption, marginTop: 4, opacity: 0.7 },
 });

@@ -5,13 +5,11 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Updates from 'expo-updates';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { typography, spacing, radius } from '../constants/tokens';
-import { BRAND } from '../constants/config';
+import { BRAND, BUILD_CODE } from '../constants/config';
 import { PickHeartLogo } from '../components/PickHeartLogo';
 import { useColors } from '../hooks/useColors';
 import { useTheme } from '../context/ThemeContext';
 import { getCurrentPlanInfo, type ProPlanInfo } from '../services/purchases';
-
-type ThemeMode = 'light' | 'dark' | 'system';
 
 // Tiny relative-time helper for the build label. Avoids pulling in date-fns
 // just for this one string.
@@ -28,17 +26,15 @@ function relativeTime(date: Date): string {
 }
 
 // Returns a short label showing what code is currently running:
-//   "dev mode"       — Metro / __DEV__ build, not interesting for users
-//   "embedded build" — TestFlight/App Store build, no OTA applied yet
-//   "OTA abc12345 · 3h ago" — OTA bundle is running, with deploy time
+//   "dev (spice)"       — Metro / __DEV__ build, BUILD_CODE in parens
+//   "embedded (spice)"  — TestFlight/App Store build, no OTA applied yet
+//   "spice · 3h ago"    — OTA bundle is running, BUILD_CODE + deploy time
 function getBuildLabel(): string {
-  if (__DEV__) return 'dev mode';
-  if (Updates.isEmbeddedLaunch) return 'embedded build';
-  const id = Updates.updateId?.slice(0, 8);
+  if (__DEV__) return `dev (${BUILD_CODE})`;
+  if (Updates.isEmbeddedLaunch) return `embedded (${BUILD_CODE})`;
   const created = Updates.createdAt;
-  if (id && created) return `OTA ${id} · ${relativeTime(created)}`;
-  if (id) return `OTA ${id}`;
-  return 'unknown build';
+  if (created) return `${BUILD_CODE} · ${relativeTime(created)}`;
+  return BUILD_CODE;
 }
 
 interface SettingsScreenProps {
@@ -73,7 +69,7 @@ export function SettingsScreen({
   onEraseAllData,
 }: SettingsScreenProps) {
   const t = useColors();
-  const { mode, setMode, isDark } = useTheme();
+  const { isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const totalProcessed = totalDeleted + totalKept + totalFaved;
 
@@ -134,24 +130,6 @@ export function SettingsScreen({
 
   const handleRate = () => {
     Alert.alert('Coming Soon', 'Rating will be available once the app is on the App Store!');
-  };
-
-  const handleResetOnboarding = async () => {
-    Alert.alert(
-      'Reset Onboarding',
-      'This will show the onboarding screens again on next app launch.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { 
-          text: 'Reset', 
-          onPress: async () => {
-            const AsyncStorage = require('@react-native-async-storage/async-storage').default;
-            await AsyncStorage.removeItem('@pikpik/onboarding_complete');
-            Alert.alert('Done', 'Restart the app to see onboarding.');
-          }
-        },
-      ]
-    );
   };
 
   const handleManageSubscription = () => {
@@ -225,12 +203,6 @@ export function SettingsScreen({
     );
   };
 
-  const themeModes: { value: ThemeMode; label: string; icon: string }[] = [
-    { value: 'light', label: 'Light', icon: 'sunny-outline' },
-    { value: 'dark', label: 'Dark', icon: 'moon-outline' },
-    { value: 'system', label: 'System', icon: 'phone-portrait-outline' },
-  ];
-
   return (
     <View style={[styles.container, { backgroundColor: t.bg, paddingTop: insets.top }]}>
       <View style={styles.header}>
@@ -287,33 +259,6 @@ export function SettingsScreen({
             </LinearGradient>
           </TouchableOpacity>
         )}
-
-        {/* Appearance Section */}
-        <Text style={[styles.sectionTitle, { color: t.textMuted }]}>APPEARANCE</Text>
-        <View style={[styles.card, { backgroundColor: t.surface }]}>
-          <View style={styles.themeRow}>
-            {themeModes.map((item) => (
-              <TouchableOpacity
-                key={item.value}
-                style={[
-                  styles.themeOption,
-                  { backgroundColor: mode === item.value ? `${t.terracotta}20` : 'transparent' },
-                  mode === item.value && { borderColor: t.terracotta, borderWidth: 2 },
-                ]}
-                onPress={() => setMode(item.value)}
-              >
-                <Ionicons 
-                  name={item.icon as any} 
-                  size={22} 
-                  color={mode === item.value ? t.terracotta : t.textMuted} 
-                />
-                <Text style={[styles.themeLabel, { color: mode === item.value ? t.terracotta : t.textSub }]}>
-                  {item.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
 
         {/* Preferences Section */}
         <Text style={[styles.sectionTitle, { color: t.textMuted }]}>PREFERENCES</Text>
@@ -403,14 +348,6 @@ export function SettingsScreen({
             </View>
             <Ionicons name="chevron-forward" size={20} color={t.textMuted} />
           </TouchableOpacity>
-          <View style={[styles.divider, { backgroundColor: t.border }]} />
-          <TouchableOpacity style={styles.linkRow} onPress={handleResetOnboarding}>
-            <View style={styles.settingInfo}>
-              <Ionicons name="refresh-outline" size={22} color={t.text} />
-              <Text style={[styles.settingLabel, { color: t.text }]}>Reset Onboarding</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={20} color={t.textMuted} />
-          </TouchableOpacity>
         </View>
 
         {/* About Section — long-press the version number to trigger the
@@ -461,9 +398,6 @@ const styles = StyleSheet.create({
   upgradeSubtitle: { ...typography.bodySm, color: 'rgba(255,255,255,0.8)', marginTop: 2 },
   sectionTitle: { fontSize: 12, fontWeight: '600', letterSpacing: 0.5, marginTop: spacing.xl, marginBottom: spacing.sm, marginLeft: spacing.xs },
   card: { borderRadius: radius.xl, overflow: 'hidden' },
-  themeRow: { flexDirection: 'row', padding: spacing.sm, gap: spacing.sm },
-  themeOption: { flex: 1, alignItems: 'center', paddingVertical: spacing.md, borderRadius: radius.lg, gap: 6, borderWidth: 2, borderColor: 'transparent' },
-  themeLabel: { fontSize: 12, fontWeight: '600' },
   settingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: spacing.md },
   settingInfo: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   settingLabel: { ...typography.body, fontWeight: '500' },

@@ -166,7 +166,9 @@ function AppContent() {
       const newTotal = totalDeleted + 1;
       setTotalDeleted(newTotal);
       await AsyncStorage.setItem(STORAGE_KEYS.TOTAL_DELETED, String(newTotal));
-      if (assetId) setToDeleteIds(prev => [...prev, assetId]);
+      if (assetId) {
+        setToDeleteIds(prev => (prev.includes(assetId) ? prev : [...prev, assetId]));
+      }
     } else if (action === 'keep') {
       const newTotal = totalKept + 1;
       setTotalKept(newTotal);

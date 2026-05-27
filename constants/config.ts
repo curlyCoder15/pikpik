@@ -46,3 +46,14 @@ export const URLS = {
   PRIVACY: 'https://simransachdeva.com/pikpik/privacy',
   SUPPORT: 'https://simransachdeva.com/pikpik/support',
 } as const;
+
+// Build codename — bumped by hand with each OTA so the dev can tell at a
+// glance which JS bundle is on a device without comparing 40-char update IDs.
+// To outsiders the codename means nothing; the mapping lives in git log
+// commit messages. Single short word. Past codes:
+//
+//   spice  → light-only theme, pro-gated filters, sort fix, dedupe deletes
+//
+// When you publish the next `eas update`, change this constant first, then
+// commit, then run `eas update --branch production`.
+export const BUILD_CODE = 'spice';

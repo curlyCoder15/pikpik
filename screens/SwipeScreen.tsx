@@ -179,7 +179,10 @@ export function SwipeScreen({
         first: 500,
         album: selectedAlbum ?? undefined,
         mediaType: mediaTypeFilter,
-        sortBy: [[MediaLibrary.SortBy.creationTime, sortOrder === 'newest']],
+        // MediaLibrary's second arg is `ascending`. ascending=true → oldest
+        // first; ascending=false → newest first. Previously this was inverted,
+        // so "Newest" showed oldest first and vice versa.
+        sortBy: [[MediaLibrary.SortBy.creationTime, sortOrder === 'oldest']],
       };
       
       if (dateRange) {
@@ -294,11 +297,10 @@ export function SwipeScreen({
     setSeenIds(prev => new Set([...prev, asset.id]));
     
     setAssets(prev => prev.slice(1));
-    
-    if (direction === 'left') {
-      setToDeleteIds(prev => [...prev, asset.id]);
-    }
-    
+
+    // Note: toDeleteIds is appended in App.tsx's handleSwipe (via the onSwipe
+    // callback below). We used to also append here, which caused every
+    // left-swipe to add the asset twice to the queue.
     onSwipe(action, asset.id, asset.creationTime);
   };
 
@@ -413,26 +415,29 @@ export function SwipeScreen({
         ) : <View style={{ width: 40 }} />}
       </View>
 
-      {/* Filter row */}
+      {/* Filter row. Date + Size are Pro-only — tapping them when free opens
+          the paywall instead of the filter modal. */}
       <View style={styles.controlsRow}>
-        <TouchableOpacity 
-          style={[styles.filterButton, { backgroundColor: t.surface }]} 
-          onPress={() => setShowDateFilter(true)}
+        <TouchableOpacity
+          style={[styles.filterButton, { backgroundColor: t.surface }]}
+          onPress={() => (isPro ? setShowDateFilter(true) : onShowPaywall())}
         >
           <Ionicons name="calendar-outline" size={14} color={dateFilter.type !== 'all' ? t.terracotta : t.textSub} />
           <Text style={[styles.filterText, { color: dateFilter.type !== 'all' ? t.terracotta : t.textSub }]}>
             {dateLabel}
           </Text>
+          {!isPro && <Ionicons name="lock-closed" size={10} color={t.textMuted} style={styles.lockIcon} />}
         </TouchableOpacity>
-        
-        <TouchableOpacity 
-          style={[styles.filterButton, { backgroundColor: t.surface }]} 
-          onPress={() => setShowSizeFilter(true)}
+
+        <TouchableOpacity
+          style={[styles.filterButton, { backgroundColor: t.surface }]}
+          onPress={() => (isPro ? setShowSizeFilter(true) : onShowPaywall())}
         >
           <Ionicons name="cloud-outline" size={14} color={sizeFilter.type !== 'all' ? t.terracotta : t.textSub} />
           <Text style={[styles.filterText, { color: sizeFilter.type !== 'all' ? t.terracotta : t.textSub }]}>
             {sizeLabel}
           </Text>
+          {!isPro && <Ionicons name="lock-closed" size={10} color={t.textMuted} style={styles.lockIcon} />}
         </TouchableOpacity>
         
         <TouchableOpacity 
@@ -628,6 +633,7 @@ const styles = StyleSheet.create({
   controlsRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.lg, paddingTop: spacing.xs, gap: spacing.xs },
   filterButton: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.md },
   filterText: { fontSize: 12, fontWeight: '600' },
+  lockIcon: { marginLeft: 2 },
   sortButton: { padding: 6, borderRadius: radius.md },
   statsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.lg, paddingVertical: spacing.xs },
   unseenBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.md },

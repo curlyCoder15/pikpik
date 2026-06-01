@@ -54,7 +54,9 @@ export const URLS = {
 //
 //   spice → light-only theme, pro-gated filters, sort fix, dedupe deletes
 //   salt  → total storage freed tracking + display in Settings + Home
+//   clove → swipe gesture moved to Reanimated worklets (UI-thread driven,
+//           no JS bridge crossings during pan) — eliminates the swipe jitter
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'salt';
+export const BUILD_CODE = 'clove';

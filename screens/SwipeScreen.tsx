@@ -1,10 +1,18 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Dimensions, Animated, PanResponder } from 'react-native';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Dimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Ionicons } from '@expo/vector-icons';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { runOnJS } from 'react-native-reanimated';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withSpring,
+  withTiming,
+  runOnJS,
+  interpolate,
+  Extrapolation,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as MediaLibrary from 'expo-media-library';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -97,7 +105,11 @@ export function SwipeScreen({
   const [mediaType, setMediaType] = useState<'all' | 'photo' | 'video'>('all');
   const [filtersHydrated, setFiltersHydrated] = useState(false);
   
-  const position = useRef(new Animated.ValueXY()).current;
+  // Reanimated shared values — written from the UI thread by the gesture
+  // worklet, read by the animated style worklets. No JS bridge crossings
+  // mid-swipe, which is what kills the previous PanResponder+Animated build.
+  const translateX = useSharedValue(0);
+  const translateY = useSharedValue(0);
   const swipingLock = useRef(false);
   
   const current = assets[0] ?? null;
@@ -261,48 +273,48 @@ export function SwipeScreen({
     );
   };
 
-  const resetPosition = () => {
-    Animated.spring(position, { toValue: { x: 0, y: 0 }, useNativeDriver: false, friction: 7 }).start();
-  };
+  // Spring config tuned for snappy snap-back when the user releases mid-swipe.
+  const SNAP_SPRING = { damping: 18, stiffness: 200, mass: 0.6 };
 
-  const forceSwipe = (direction: 'left' | 'right' | 'up', asset: AssetWithInfo) => {
-    if (!asset || swipingLock.current) return;
-    
-    if (!canSwipe) {
-      onShowPaywall();
-      return;
-    }
-    
-    swipingLock.current = true;
-
-    let toValue = { x: 0, y: 0 };
-    if (direction === 'right') toValue = { x: SCREEN_WIDTH, y: 0 };
-    if (direction === 'left') toValue = { x: -SCREEN_WIDTH, y: 0 };
-    if (direction === 'up') toValue = { x: 0, y: -SCREEN_HEIGHT * 0.5 };
-
-    Animated.timing(position, { toValue, duration: SWIPE_OUT_DURATION, useNativeDriver: false })
-      .start(() => onSwipeComplete(direction, asset));
-  };
-
-  const onSwipeComplete = async (direction: 'left' | 'right' | 'up', asset: AssetWithInfo) => {
-    position.setValue({ x: 0, y: 0 });
+  const onSwipeComplete = useCallback(async (direction: 'left' | 'right' | 'up', asset: AssetWithInfo) => {
+    // Reset shared values for the next card. Writes from JS marshal to the
+    // UI thread; by the time React renders the next current asset, the
+    // transform is back at (0, 0).
+    translateX.value = 0;
+    translateY.value = 0;
     swipingLock.current = false;
 
-    const action: 'delete' | 'keep' | 'fave' = 
+    const action: 'delete' | 'keep' | 'fave' =
       direction === 'left' ? 'delete' : direction === 'right' ? 'keep' : 'fave';
 
     triggerHaptic(action);
-    
+
     await db.markPhotoSeen(asset.id, action, selectedAlbum?.id ?? null, asset.creationTime);
     setSeenIds(prev => new Set([...prev, asset.id]));
-    
+
     setAssets(prev => prev.slice(1));
 
     // Note: toDeleteIds is appended in App.tsx's handleSwipe (via the onSwipe
     // callback below). We used to also append here, which caused every
     // left-swipe to add the asset twice to the queue.
     onSwipe(action, asset.id, asset.creationTime);
-  };
+  }, [selectedAlbum, onSwipe, hapticsEnabled]);
+
+  // Called from the button row (Delete/Keep/Fave) — fires a withTiming on the
+  // shared values and bridges back to onSwipeComplete when the animation lands.
+  const forceSwipe = useCallback((direction: 'left' | 'right' | 'up', asset: AssetWithInfo) => {
+    if (!asset || swipingLock.current) return;
+    if (!canSwipe) { onShowPaywall(); return; }
+    swipingLock.current = true;
+
+    const targetX = direction === 'right' ? SCREEN_WIDTH : direction === 'left' ? -SCREEN_WIDTH : 0;
+    const targetY = direction === 'up' ? -SCREEN_HEIGHT * 0.5 : 0;
+
+    translateX.value = withTiming(targetX, { duration: SWIPE_OUT_DURATION }, (finished) => {
+      if (finished) runOnJS(onSwipeComplete)(direction, asset);
+    });
+    translateY.value = withTiming(targetY, { duration: SWIPE_OUT_DURATION });
+  }, [canSwipe, onShowPaywall, onSwipeComplete]);
 
   const handleSelectAlbum = (album: AlbumWithCover | null) => {
     setSelectedAlbum(album);
@@ -328,27 +340,59 @@ export function SwipeScreen({
     setAssets([]);
   };
 
-  const panResponder = useMemo(() => {
-    return PanResponder.create({
-      onStartShouldSetPanResponder: () => !!current && !swipingLock.current,
-      onMoveShouldSetPanResponder: () => !!current && !swipingLock.current,
-      onPanResponderMove: (_, g) => { if (current) position.setValue({ x: g.dx, y: g.dy }); },
-      onPanResponderRelease: (_, g) => {
-        if (!current || swipingLock.current) return;
-        
-        if (!canSwipe) {
-          resetPosition();
-          onShowPaywall();
+  // The whole gesture runs on the UI thread as a worklet — onUpdate writes
+  // to shared values, onEnd makes the swipe-out / snap-back decision and
+  // bridges back to JS only at the end. Memoized on [current, canSwipe] so
+  // the worklet always closes over the latest values.
+  const cardSwipeGesture = useMemo(() =>
+    Gesture.Pan()
+      .onUpdate((e) => {
+        'worklet';
+        translateX.value = e.translationX;
+        translateY.value = e.translationY;
+      })
+      .onEnd((e) => {
+        'worklet';
+        if (!current) return;
+
+        const dx = e.translationX;
+        const dy = e.translationY;
+        const isSwipeAttempt = (dy < -90 && Math.abs(dx) < 80) || Math.abs(dx) > SWIPE_THRESHOLD;
+
+        if (isSwipeAttempt && !canSwipe) {
+          translateX.value = withSpring(0, SNAP_SPRING);
+          translateY.value = withSpring(0, SNAP_SPRING);
+          runOnJS(onShowPaywall)();
           return;
         }
-        
-        if (g.dy < -90 && Math.abs(g.dx) < 80) { forceSwipe('up', current); return; }
-        if (g.dx > SWIPE_THRESHOLD) forceSwipe('right', current);
-        else if (g.dx < -SWIPE_THRESHOLD) forceSwipe('left', current);
-        else resetPosition();
-      },
-    });
-  }, [current, canSwipe]);
+
+        // Up — favorite
+        if (dy < -90 && Math.abs(dx) < 80) {
+          translateY.value = withTiming(-SCREEN_HEIGHT * 0.5, { duration: SWIPE_OUT_DURATION }, (finished) => {
+            if (finished) runOnJS(onSwipeComplete)('up', current);
+          });
+          return;
+        }
+        // Right — keep
+        if (dx > SWIPE_THRESHOLD) {
+          translateX.value = withTiming(SCREEN_WIDTH, { duration: SWIPE_OUT_DURATION }, (finished) => {
+            if (finished) runOnJS(onSwipeComplete)('right', current);
+          });
+          return;
+        }
+        // Left — delete
+        if (dx < -SWIPE_THRESHOLD) {
+          translateX.value = withTiming(-SCREEN_WIDTH, { duration: SWIPE_OUT_DURATION }, (finished) => {
+            if (finished) runOnJS(onSwipeComplete)('left', current);
+          });
+          return;
+        }
+        // Snap back
+        translateX.value = withSpring(0, SNAP_SPRING);
+        translateY.value = withSpring(0, SNAP_SPRING);
+      }),
+    [current, canSwipe, onSwipeComplete, onShowPaywall]
+  );
 
   const handleButton = (action: 'delete' | 'keep' | 'fave') => {
     if (!current) return;
@@ -359,15 +403,34 @@ export function SwipeScreen({
     forceSwipe(action === 'delete' ? 'left' : action === 'keep' ? 'right' : 'up', current);
   };
 
-  const rotation = position.x.interpolate({
-    inputRange: [-SCREEN_WIDTH / 2, 0, SCREEN_WIDTH / 2],
-    outputRange: ['-10deg', '0deg', '10deg'],
-    extrapolate: 'clamp',
+  // Animated styles run as worklets on the UI thread — no bridge crossings
+  // on each frame. interpolate() maps the live translateX/Y into rotation
+  // and overlay opacity.
+  const cardStyle = useAnimatedStyle(() => {
+    const rotation = interpolate(
+      translateX.value,
+      [-SCREEN_WIDTH / 2, 0, SCREEN_WIDTH / 2],
+      [-10, 0, 10],
+      Extrapolation.CLAMP
+    );
+    return {
+      transform: [
+        { translateX: translateX.value },
+        { translateY: translateY.value },
+        { rotate: `${rotation}deg` },
+      ],
+    };
   });
 
-  const deleteOpacity = position.x.interpolate({ inputRange: [-SCREEN_WIDTH * 0.18, 0], outputRange: [1, 0], extrapolate: 'clamp' });
-  const keepOpacity = position.x.interpolate({ inputRange: [0, SCREEN_WIDTH * 0.18], outputRange: [0, 1], extrapolate: 'clamp' });
-  const faveOpacity = position.y.interpolate({ inputRange: [-120, -40], outputRange: [1, 0], extrapolate: 'clamp' });
+  const deleteBadgeStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(translateX.value, [-SCREEN_WIDTH * 0.18, 0], [1, 0], Extrapolation.CLAMP),
+  }));
+  const keepBadgeStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(translateX.value, [0, SCREEN_WIDTH * 0.18], [0, 1], Extrapolation.CLAMP),
+  }));
+  const faveBadgeStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(translateY.value, [-120, -40], [1, 0], Extrapolation.CLAMP),
+  }));
 
   const progress = ((CONFIG.FREE_DAILY_SWIPES - swipesLeft) / CONFIG.FREE_DAILY_SWIPES) * 100;
   const albumName = selectedAlbum?.title ?? 'All Photos';
@@ -528,20 +591,18 @@ export function SwipeScreen({
           </View>
         ) : (
           <View style={styles.deck}>
-            <Animated.View style={[styles.badge, styles.badgeLeft, { opacity: deleteOpacity }]}>
+            <Animated.View style={[styles.badge, styles.badgeLeft, deleteBadgeStyle]}>
               <Text style={styles.badgeText}>DELETE</Text>
             </Animated.View>
-            <Animated.View style={[styles.badge, styles.badgeRight, { opacity: keepOpacity }]}>
+            <Animated.View style={[styles.badge, styles.badgeRight, keepBadgeStyle]}>
               <Text style={styles.badgeText}>KEEP</Text>
             </Animated.View>
-            <Animated.View style={[styles.badge, styles.badgeTop, { opacity: faveOpacity }]}>
+            <Animated.View style={[styles.badge, styles.badgeTop, faveBadgeStyle]}>
               <Text style={styles.badgeText}>FAV ⭐</Text>
             </Animated.View>
 
-            <Animated.View
-              style={[styles.card, { transform: [{ translateX: position.x }, { translateY: position.y }, { rotate: rotation }] }]}
-              {...panResponder.panHandlers}
-            >
+            <GestureDetector gesture={cardSwipeGesture}>
+              <Animated.View style={[styles.card, cardStyle]}>
               {isVideo ? (
                 <VideoCard uri={current.uri} style={styles.video} />
               ) : (
@@ -566,7 +627,8 @@ export function SwipeScreen({
                   </View>
                 )}
               </View>
-            </Animated.View>
+              </Animated.View>
+            </GestureDetector>
           </View>
         )}
       </View>

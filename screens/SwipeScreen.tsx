@@ -113,6 +113,11 @@ export function SwipeScreen({
   const swipingLock = useRef(false);
   
   const current = assets[0] ?? null;
+  // We also mount the next photo as a dimmed card behind the current one so
+  // its image is already decoded by the time the user swipes. Without this
+  // pre-mount, every swipe pays an image-decode + layout cost which feels
+  // like jitter even though the gesture itself is on the UI thread.
+  const next = assets[1] ?? null;
   const canSwipe = isPro || swipesLeft > 0;
   const isVideo = current?.mediaType === 'video';
 
@@ -601,6 +606,23 @@ export function SwipeScreen({
               <Text style={styles.badgeText}>FAV ⭐</Text>
             </Animated.View>
 
+            {/* Next card pre-mount: kept dim + slightly scaled behind the
+                active card so its image decodes during the current swipe.
+                Skipped for videos (would auto-start the player). */}
+            {next && next.mediaType === 'photo' && (
+              <View style={styles.cardBehind} pointerEvents="none">
+                <Image
+                  source={{ uri: next.uri }}
+                  style={styles.image}
+                  contentFit="cover"
+                  cachePolicy="memory-disk"
+                  priority="low"
+                  recyclingKey={next.id}
+                  transition={0}
+                />
+              </View>
+            )}
+
             <GestureDetector gesture={cardSwipeGesture}>
               <Animated.View style={[styles.card, cardStyle]}>
               {isVideo ? (
@@ -713,6 +735,18 @@ const styles = StyleSheet.create({
   emptyButtonText: { fontWeight: '600', fontSize: 14 },
   deck: { width: CARD_WIDTH, height: CARD_HEIGHT },
   card: { width: CARD_WIDTH, height: CARD_HEIGHT, borderRadius: radius.xxl, overflow: 'hidden', backgroundColor: '#000', shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.25, shadowRadius: 16, elevation: 10 },
+  cardBehind: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: CARD_WIDTH,
+    height: CARD_HEIGHT,
+    borderRadius: radius.xxl,
+    overflow: 'hidden',
+    backgroundColor: '#000',
+    transform: [{ scale: 0.96 }],
+    opacity: 0.5,
+  },
   image: { width: '100%', height: '100%' },
   video: { width: '100%', height: '100%' },
   photoInfo: { position: 'absolute', bottom: 0, left: 0, right: 0, padding: spacing.md, backgroundColor: 'rgba(0,0,0,0.4)', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },

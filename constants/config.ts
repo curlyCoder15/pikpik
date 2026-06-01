@@ -56,7 +56,9 @@ export const URLS = {
 //   salt  → total storage freed tracking + display in Settings + Home
 //   clove → swipe gesture moved to Reanimated worklets (UI-thread driven,
 //           no JS bridge crossings during pan) — eliminates the swipe jitter
+//   mint  → pre-render the next photo behind the current card so its image
+//           decodes during the swipe, eliminating the post-swipe hiccup
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'clove';
+export const BUILD_CODE = 'mint';

@@ -10,6 +10,7 @@ import { PickHeartLogo } from '../components/PickHeartLogo';
 import { useColors } from '../hooks/useColors';
 import { useTheme } from '../context/ThemeContext';
 import { getCurrentPlanInfo, type ProPlanInfo } from '../services/purchases';
+import { formatFileSize } from '../utils/format';
 
 // Tiny relative-time helper for the build label. Avoids pulling in date-fns
 // just for this one string.
@@ -46,6 +47,7 @@ interface SettingsScreenProps {
   totalDeleted: number;
   totalKept: number;
   totalFaved: number;
+  totalBytesFreed: number;
   isPro: boolean;
   onOpenPaywall: () => void;
   seenCount: number;
@@ -62,6 +64,7 @@ export function SettingsScreen({
   totalDeleted,
   totalKept,
   totalFaved,
+  totalBytesFreed,
   isPro,
   onOpenPaywall,
   seenCount,
@@ -298,6 +301,11 @@ export function SettingsScreen({
           <View style={styles.statRow}>
             <Text style={[styles.statLabel, { color: t.textSub }]}>Favorited</Text>
             <Text style={[styles.statValue, { color: t.warning }]}>{totalFaved.toLocaleString()}</Text>
+          </View>
+          <View style={[styles.divider, { backgroundColor: t.border }]} />
+          <View style={styles.statRow}>
+            <Text style={[styles.statLabel, { color: t.textSub }]}>Storage freed</Text>
+            <Text style={[styles.statValue, { color: t.terracotta }]}>{formatFileSize(totalBytesFreed)}</Text>
           </View>
           <View style={[styles.divider, { backgroundColor: t.border }]} />
           <View style={styles.statRow}>

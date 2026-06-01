@@ -5,6 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as MediaLibrary from 'expo-media-library';
+import * as FileSystem from 'expo-file-system/legacy';
 import { CONFIG } from './constants/config';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import * as db from './database/db';
@@ -27,6 +28,7 @@ const STORAGE_KEYS = {
   TOTAL_DELETED: '@pikpik/total_deleted',
   TOTAL_KEPT: '@pikpik/total_kept',
   TOTAL_FAVED: '@pikpik/total_faved',
+  TOTAL_BYTES_FREED: '@pikpik/total_bytes_freed',
   HAPTICS_ENABLED: '@pikpik/haptics_enabled',
   IS_PRO: '@pikpik/is_pro',
   SWIPE_FILTERS: '@pikpik/swipe_filters',
@@ -45,6 +47,7 @@ function AppContent() {
   const [totalDeleted, setTotalDeleted] = useState(0);
   const [totalKept, setTotalKept] = useState(0);
   const [totalFaved, setTotalFaved] = useState(0);
+  const [totalBytesFreed, setTotalBytesFreed] = useState(0);
   const [onboardingComplete, setOnboardingComplete] = useState(false);
   const [hapticsEnabled, setHapticsEnabled] = useState(true);
   const [isPro, setIsPro] = useState(false);
@@ -101,6 +104,7 @@ function AppContent() {
         savedDeleted,
         savedKept,
         savedFaved,
+        savedBytesFreed,
         savedHaptics,
         savedIsPro,
       ] = await Promise.all([
@@ -110,6 +114,7 @@ function AppContent() {
         AsyncStorage.getItem(STORAGE_KEYS.TOTAL_DELETED),
         AsyncStorage.getItem(STORAGE_KEYS.TOTAL_KEPT),
         AsyncStorage.getItem(STORAGE_KEYS.TOTAL_FAVED),
+        AsyncStorage.getItem(STORAGE_KEYS.TOTAL_BYTES_FREED),
         AsyncStorage.getItem(STORAGE_KEYS.HAPTICS_ENABLED),
         AsyncStorage.getItem(STORAGE_KEYS.IS_PRO),
       ]);
@@ -129,6 +134,7 @@ function AppContent() {
       if (savedDeleted) setTotalDeleted(parseInt(savedDeleted, 10));
       if (savedKept) setTotalKept(parseInt(savedKept, 10));
       if (savedFaved) setTotalFaved(parseInt(savedFaved, 10));
+      if (savedBytesFreed) setTotalBytesFreed(parseInt(savedBytesFreed, 10));
       if (savedHaptics !== null) setHapticsEnabled(savedHaptics !== 'false');
       // Only fall back to the local cache if RC couldn't be reached. When RC
       // gave us a definitive yes/no, that answer wins — don't let a stale
@@ -196,10 +202,12 @@ function AppContent() {
     setTotalDeleted(0);
     setTotalKept(0);
     setTotalFaved(0);
+    setTotalBytesFreed(0);
     await Promise.all([
       AsyncStorage.setItem(STORAGE_KEYS.TOTAL_DELETED, '0'),
       AsyncStorage.setItem(STORAGE_KEYS.TOTAL_KEPT, '0'),
       AsyncStorage.setItem(STORAGE_KEYS.TOTAL_FAVED, '0'),
+      AsyncStorage.setItem(STORAGE_KEYS.TOTAL_BYTES_FREED, '0'),
     ]);
   }, []);
 
@@ -225,6 +233,7 @@ function AppContent() {
     setTotalDeleted(0);
     setTotalKept(0);
     setTotalFaved(0);
+    setTotalBytesFreed(0);
     setOnboardingComplete(false);
     setHapticsEnabled(true);
     setSeenCount(0);
@@ -252,15 +261,46 @@ function AppContent() {
   // Review screen handlers
   const handleConfirmDelete = useCallback(async () => {
     if (toDeleteIds.length === 0) return;
+
+    // Capture file sizes BEFORE deletion — after delete, getAssetInfoAsync
+    // throws. Photos still on iCloud only (no localUri) count as 0 bytes,
+    // which understates the freed amount but doesn't lie.
+    let bytesToCredit = 0;
+    try {
+      const sizes = await Promise.all(
+        toDeleteIds.map(async (id) => {
+          try {
+            const info = await MediaLibrary.getAssetInfoAsync(id);
+            const localUri = info.localUri;
+            if (!localUri) return 0;
+            const fi = await FileSystem.getInfoAsync(localUri);
+            return fi.exists ? fi.size : 0;
+          } catch {
+            return 0;
+          }
+        })
+      );
+      bytesToCredit = sizes.reduce((sum, s) => sum + s, 0);
+    } catch {
+      bytesToCredit = 0;
+    }
+
     try {
       await MediaLibrary.deleteAssetsAsync(toDeleteIds);
+      // Only credit bytes on successful deletion. iOS deleteAssetsAsync
+      // throws if the user cancels the system delete prompt.
+      if (bytesToCredit > 0) {
+        const newTotal = totalBytesFreed + bytesToCredit;
+        setTotalBytesFreed(newTotal);
+        await AsyncStorage.setItem(STORAGE_KEYS.TOTAL_BYTES_FREED, String(newTotal));
+      }
     } catch (e) {
       console.log('Delete error:', e);
       adjustDeleteCount(toDeleteIds.length);
     }
     setToDeleteIds([]);
     setScreen('home');
-  }, [toDeleteIds, adjustDeleteCount]);
+  }, [toDeleteIds, adjustDeleteCount, totalBytesFreed]);
 
   const handleRemoveFromDelete = useCallback(async (id: string) => {
     setToDeleteIds(prev => prev.filter(i => i !== id));
@@ -313,6 +353,7 @@ function AppContent() {
           totalDeleted={totalDeleted}
           totalKept={totalKept}
           totalFaved={totalFaved}
+          totalBytesFreed={totalBytesFreed}
           pendingDeleteCount={toDeleteIds.length}
           isPro={isPro}
         />
@@ -340,6 +381,7 @@ function AppContent() {
           totalDeleted={totalDeleted}
           totalKept={totalKept}
           totalFaved={totalFaved}
+          totalBytesFreed={totalBytesFreed}
           isPro={isPro}
           onOpenPaywall={() => showPaywall('settings')}
           seenCount={seenCount}

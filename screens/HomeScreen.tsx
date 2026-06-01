@@ -8,6 +8,7 @@ import { typography, spacing, radius } from '../constants/tokens';
 import { BRAND } from '../constants/config';
 import { useColors } from '../hooks/useColors';
 import { useTheme } from '../context/ThemeContext';
+import { formatFileSize } from '../utils/format';
 
 interface HomeScreenProps {
   onStartSwipe: () => void;
@@ -18,6 +19,7 @@ interface HomeScreenProps {
   totalDeleted: number;
   totalKept: number;
   totalFaved: number;
+  totalBytesFreed: number;
   pendingDeleteCount: number;
   isPro: boolean;
 }
@@ -31,6 +33,7 @@ export function HomeScreen({
   totalDeleted,
   totalKept,
   totalFaved,
+  totalBytesFreed,
   pendingDeleteCount,
   isPro,
 }: HomeScreenProps) {
@@ -203,12 +206,13 @@ export function HomeScreen({
                   : 'Keep going!'}
               </Text>
               <Text style={[styles.motivationSubtitle, { color: t.textSub }]}>
-                {totalDeleted >= 100
+                {totalBytesFreed > 0
+                  ? `${formatFileSize(totalBytesFreed)} freed across ${totalDeleted.toLocaleString()} deleted photo${totalDeleted !== 1 ? 's' : ''}`
+                  : totalDeleted >= 100
                   ? `You've freed up space by deleting ${totalDeleted} photos`
                   : totalDeleted >= 50
                   ? `${totalDeleted} photos deleted, ${100 - totalDeleted} more to hit 100!`
-                  : `Every photo deleted is space reclaimed`
-                }
+                  : `Every photo deleted is space reclaimed`}
               </Text>
             </View>
           </View>

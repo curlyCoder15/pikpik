@@ -52,8 +52,9 @@ export const URLS = {
 // To outsiders the codename means nothing; the mapping lives in git log
 // commit messages. Single short word. Past codes:
 //
-//   spice  → light-only theme, pro-gated filters, sort fix, dedupe deletes
+//   spice → light-only theme, pro-gated filters, sort fix, dedupe deletes
+//   salt  → total storage freed tracking + display in Settings + Home
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'spice';
+export const BUILD_CODE = 'salt';

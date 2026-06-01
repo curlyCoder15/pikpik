@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { typography, spacing, radius } from '../constants/tokens';
 import { useColors } from '../hooks/useColors';
+import { BackSwipeZone } from '../components/BackSwipeZone';
 
 interface HelpScreenProps {
   onBack: () => void;
@@ -185,6 +186,8 @@ export function HelpScreen({ onBack }: HelpScreenProps) {
           </Text>
         </View>
       </ScrollView>
+
+      <BackSwipeZone onBack={onBack} />
     </View>
   );
 }

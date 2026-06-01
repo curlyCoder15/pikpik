@@ -62,7 +62,12 @@ export const URLS = {
 //            changes, pre-decode 2 photos ahead so cache hits beat decode
 //            flashes, drop behind opacity from 0.5 → 0.35 (atmosphere not
 //            distinct second photo)
+//   honey  → kill the visible behind card entirely (it kept feeling like a
+//            refresh no matter how soft); keep invisible pre-decode of the
+//            next two photos so new-current is still instant. Edge-swipe-
+//            back gesture extracted into shared <BackSwipeZone /> and
+//            dropped into Settings, Review, Help (plus the existing Swipe).
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'pepper';
+export const BUILD_CODE = 'honey';

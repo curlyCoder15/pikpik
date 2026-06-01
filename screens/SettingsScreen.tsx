@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { typography, spacing, radius } from '../constants/tokens';
 import { BRAND, BUILD_CODE } from '../constants/config';
 import { PickHeartLogo } from '../components/PickHeartLogo';
+import { BackSwipeZone } from '../components/BackSwipeZone';
 import { useColors } from '../hooks/useColors';
 import { useTheme } from '../context/ThemeContext';
 import { getCurrentPlanInfo, type ProPlanInfo } from '../services/purchases';
@@ -377,6 +378,8 @@ export function SettingsScreen({
           </TouchableOpacity>
         </View>
       </ScrollView>
+
+      <BackSwipeZone onBack={onBack} />
     </View>
   );
 }

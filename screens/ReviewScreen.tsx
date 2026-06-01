@@ -7,6 +7,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as MediaLibrary from 'expo-media-library';
 import { typography, spacing, radius } from '../constants/tokens';
 import { useColors } from '../hooks/useColors';
+import { BackSwipeZone } from '../components/BackSwipeZone';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const THUMB_SIZE = (SCREEN_WIDTH - spacing.lg * 2 - spacing.xs * 2) / 3;
@@ -222,6 +223,8 @@ export function ReviewScreen({
           </TouchableOpacity>
         </View>
       )}
+
+      <BackSwipeZone onBack={onBack} />
     </View>
   );
 }

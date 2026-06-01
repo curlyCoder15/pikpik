@@ -23,6 +23,7 @@ import { CONFIG } from '../constants/config';
 import { AlbumPickerModal, AlbumWithCover } from '../components/AlbumPickerModal';
 import { DateFilterModal, DateFilter, getDateFilterLabel, getDateRange } from '../components/DateFilterModal';
 import { SizeFilterModal, SizeFilter, getSizeFilterLabel, formatFileSize } from '../components/SizeFilterModal';
+import { BackSwipeZone } from '../components/BackSwipeZone';
 import { useColors } from '../hooks/useColors';
 import * as db from '../database/db';
 
@@ -451,22 +452,6 @@ export function SwipeScreen({
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
-  // iOS edge-swipe-back: trigger onBack when the user pans right from the
-  // left edge of the screen. Lives in a 24px-wide zone on the left so it
-  // never conflicts with the photo card's pan responder in the middle.
-  const backSwipeGesture = useMemo(
-    () =>
-      Gesture.Pan()
-        .activeOffsetX(15)
-        .failOffsetY([-20, 20])
-        .onEnd((e) => {
-          if (e.translationX > 60) {
-            runOnJS(onBack)();
-          }
-        }),
-    [onBack]
-  );
-
   return (
     <View style={[styles.container, { backgroundColor: t.bg, paddingTop: insets.top }]}>
       <View style={styles.header}>
@@ -608,14 +593,22 @@ export function SwipeScreen({
               <Text style={styles.badgeText}>FAV ⭐</Text>
             </Animated.View>
 
-            {/* Visible behind card. When the deck slices, the Image source
-                changes from assets[1].uri to assets[2].uri; the transition
-                prop crossfades that swap so the user perceives a soft
-                refresh rather than a hard pop. assets[2] is pre-decoded
-                via the invisible sink below, so the crossfade is cache→
-                cache (no decode flash). */}
+            {/* Invisible pre-decode of the next two photos. Mounted at full
+                card size so expo-image decodes them at full resolution; the
+                wrapper View has opacity 0 + pointerEvents none, so the user
+                never sees them. Goal: by the time the user swipes the
+                current card off, assets[1] is already in expo-image's
+                in-memory bitmap cache and the new current renders instantly.
+                We pre-decode two ahead because rapid swipes can race past
+                a single pre-decode. Photos only — mounting a VideoView
+                would start the player loading.
+                Note: no visible "behind card" anymore. The previous version
+                showed assets[1] as a dim preview behind the active card,
+                which made the slice feel like a "refresh" on every swipe
+                (the behind photo had to change to assets[2]). Killing the
+                visible preview removes that perception entirely. */}
             {next && next.mediaType === 'photo' && (
-              <View style={styles.cardBehind} pointerEvents="none">
+              <View style={styles.preheatSink} pointerEvents="none">
                 <Image
                   source={{ uri: next.uri }}
                   style={styles.image}
@@ -623,16 +616,9 @@ export function SwipeScreen({
                   cachePolicy="memory-disk"
                   priority="low"
                   recyclingKey={next.id}
-                  transition={220}
                 />
               </View>
             )}
-
-            {/* Invisible pre-decode of two-ahead. Mounted at full card size
-                so expo-image doesn't downscale the bitmap; opacity 0 and
-                pointerEvents none so it's invisible and inert. By the time
-                a swipe completes and assets[2] becomes the behind slot's
-                source, this Image has already put its bitmap in memory. */}
             {afterNext && afterNext.mediaType === 'photo' && (
               <View style={styles.preheatSink} pointerEvents="none">
                 <Image
@@ -721,10 +707,7 @@ export function SwipeScreen({
         currentFilter={sizeFilter}
       />
 
-      {/* Edge-swipe-back zone. Transparent, 24px wide, left edge only. */}
-      <GestureDetector gesture={backSwipeGesture}>
-        <View style={styles.backSwipeZone} />
-      </GestureDetector>
+      <BackSwipeZone onBack={onBack} />
     </View>
   );
 }
@@ -758,18 +741,6 @@ const styles = StyleSheet.create({
   emptyButtonText: { fontWeight: '600', fontSize: 14 },
   deck: { width: CARD_WIDTH, height: CARD_HEIGHT },
   card: { width: CARD_WIDTH, height: CARD_HEIGHT, borderRadius: radius.xxl, overflow: 'hidden', backgroundColor: '#000', shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.25, shadowRadius: 16, elevation: 10 },
-  cardBehind: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    width: CARD_WIDTH,
-    height: CARD_HEIGHT,
-    borderRadius: radius.xxl,
-    overflow: 'hidden',
-    backgroundColor: '#000',
-    transform: [{ scale: 0.95 }],
-    opacity: 0.35,
-  },
   preheatSink: {
     position: 'absolute',
     top: 0,
@@ -798,5 +769,4 @@ const styles = StyleSheet.create({
   btn: { width: 52, height: 52, borderRadius: 100, alignItems: 'center', justifyContent: 'center' },
   btnMid: { width: 56, height: 56 },
   btnLarge: { width: 64, height: 64 },
-  backSwipeZone: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 24, zIndex: 50 },
 });

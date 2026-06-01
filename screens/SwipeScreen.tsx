@@ -113,11 +113,13 @@ export function SwipeScreen({
   const swipingLock = useRef(false);
   
   const current = assets[0] ?? null;
-  // We also mount the next photo as a dimmed card behind the current one so
-  // its image is already decoded by the time the user swipes. Without this
-  // pre-mount, every swipe pays an image-decode + layout cost which feels
-  // like jitter even though the gesture itself is on the UI thread.
+  // The deck pre-mounts two photos ahead. `next` is the visible behind card
+  // (dim, slightly smaller). `afterNext` is an invisible Image that decodes
+  // assets[2] into expo-image's memory cache so when the deck slices and
+  // `next` becomes `current`, the new behind slot displays an already-
+  // decoded photo — no fresh decode flash, just a smooth crossfade.
   const next = assets[1] ?? null;
+  const afterNext = assets[2] ?? null;
   const canSwipe = isPro || swipesLeft > 0;
   const isVideo = current?.mediaType === 'video';
 
@@ -606,9 +608,12 @@ export function SwipeScreen({
               <Text style={styles.badgeText}>FAV ⭐</Text>
             </Animated.View>
 
-            {/* Next card pre-mount: kept dim + slightly scaled behind the
-                active card so its image decodes during the current swipe.
-                Skipped for videos (would auto-start the player). */}
+            {/* Visible behind card. When the deck slices, the Image source
+                changes from assets[1].uri to assets[2].uri; the transition
+                prop crossfades that swap so the user perceives a soft
+                refresh rather than a hard pop. assets[2] is pre-decoded
+                via the invisible sink below, so the crossfade is cache→
+                cache (no decode flash). */}
             {next && next.mediaType === 'photo' && (
               <View style={styles.cardBehind} pointerEvents="none">
                 <Image
@@ -618,7 +623,25 @@ export function SwipeScreen({
                   cachePolicy="memory-disk"
                   priority="low"
                   recyclingKey={next.id}
-                  transition={0}
+                  transition={220}
+                />
+              </View>
+            )}
+
+            {/* Invisible pre-decode of two-ahead. Mounted at full card size
+                so expo-image doesn't downscale the bitmap; opacity 0 and
+                pointerEvents none so it's invisible and inert. By the time
+                a swipe completes and assets[2] becomes the behind slot's
+                source, this Image has already put its bitmap in memory. */}
+            {afterNext && afterNext.mediaType === 'photo' && (
+              <View style={styles.preheatSink} pointerEvents="none">
+                <Image
+                  source={{ uri: afterNext.uri }}
+                  style={styles.image}
+                  contentFit="cover"
+                  cachePolicy="memory-disk"
+                  priority="low"
+                  recyclingKey={afterNext.id}
                 />
               </View>
             )}
@@ -744,8 +767,16 @@ const styles = StyleSheet.create({
     borderRadius: radius.xxl,
     overflow: 'hidden',
     backgroundColor: '#000',
-    transform: [{ scale: 0.96 }],
-    opacity: 0.5,
+    transform: [{ scale: 0.95 }],
+    opacity: 0.35,
+  },
+  preheatSink: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: CARD_WIDTH,
+    height: CARD_HEIGHT,
+    opacity: 0,
   },
   image: { width: '100%', height: '100%' },
   video: { width: '100%', height: '100%' },

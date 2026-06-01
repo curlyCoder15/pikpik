@@ -58,7 +58,11 @@ export const URLS = {
 //           no JS bridge crossings during pan) — eliminates the swipe jitter
 //   mint  → pre-render the next photo behind the current card so its image
 //           decodes during the swipe, eliminating the post-swipe hiccup
+//   pepper → smooth the behind-card "refresh" feeling: crossfade source
+//            changes, pre-decode 2 photos ahead so cache hits beat decode
+//            flashes, drop behind opacity from 0.5 → 0.35 (atmosphere not
+//            distinct second photo)
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'mint';
+export const BUILD_CODE = 'pepper';

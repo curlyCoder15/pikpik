@@ -46,16 +46,15 @@ export function ReviewScreen({
 
     setIsLoading(true);
     try {
-      const loadedAssets: MediaLibrary.Asset[] = [];
-      for (const id of toDeleteIds) {
-        try {
-          const asset = await MediaLibrary.getAssetInfoAsync(id);
-          if (asset) loadedAssets.push(asset);
-        } catch (e) {
-          // Asset might have been deleted externally
-        }
-      }
-      setAssets(loadedAssets);
+      // Parallel fetch. Was previously serial via for...of await, which scaled
+      // linearly with queue size — a 30-photo queue could take 2-3 seconds to
+      // render. Promise.all collapses that to ~the time of one native call.
+      const results = await Promise.all(
+        toDeleteIds.map((id) =>
+          MediaLibrary.getAssetInfoAsync(id).catch(() => null)
+        )
+      );
+      setAssets(results.filter((a): a is MediaLibrary.AssetInfo => a !== null));
     } catch (e) {
       console.log('Error loading assets:', e);
     } finally {

@@ -67,7 +67,12 @@ export const URLS = {
 //            next two photos so new-current is still instant. Edge-swipe-
 //            back gesture extracted into shared <BackSwipeZone /> and
 //            dropped into Settings, Review, Help (plus the existing Swipe).
+//   flour  → speed: parallel asset fetch in ReviewScreen (was serial), drop
+//            the bulk file-size pre-fetch in SwipeScreen.loadPhotos (was
+//            10 native round-trips per load); fetch the current card's
+//            size lazily in a useEffect instead. Also rename the "X left"
+//            top badge to "X to review" for clarity.
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'honey';
+export const BUILD_CODE = 'flour';

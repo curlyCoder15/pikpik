@@ -174,6 +174,29 @@ export function SwipeScreen({
     }
   }, [assets]);
 
+  // Lazy fetch of the current card's file size for the size badge. Runs only
+  // when current changes to a photo we haven't sized yet. Replaces the old
+  // bulk pre-fetch in loadPhotos that ran for the first 10 assets.
+  useEffect(() => {
+    if (!current || current.mediaType !== 'photo' || current.fileSize !== undefined) return;
+    const id = current.id;
+    (async () => {
+      try {
+        const info = await MediaLibrary.getAssetInfoAsync(current);
+        const localUri = info.localUri ?? current.uri;
+        const fileInfo = await FileSystem.getInfoAsync(localUri);
+        if (!fileInfo.exists) return;
+        setAssets((prev) => {
+          // Race protection — only patch if this is still the head of the deck.
+          if (prev[0]?.id !== id) return prev;
+          return [{ ...prev[0], fileSize: fileInfo.size }, ...prev.slice(1)];
+        });
+      } catch {
+        // Asset went away (deleted externally) or no localUri — silently skip.
+      }
+    })();
+  }, [current?.id]);
+
   const checkPermission = async () => {
     const { status } = await MediaLibrary.requestPermissionsAsync();
     setHasPermission(status === 'granted');
@@ -250,21 +273,10 @@ export function SwipeScreen({
           return true;
         });
       } else {
-        // Still get file sizes for display, but only for first few
-        const firstFew = unseen.slice(0, 10);
-        const withSizes = await Promise.all(
-          firstFew.map(async (asset) => {
-            try {
-              const info = await MediaLibrary.getAssetInfoAsync(asset);
-              const localUri = info.localUri ?? asset.uri;
-              const fileInfo = await FileSystem.getInfoAsync(localUri);
-              return { ...asset, fileSize: fileInfo.exists ? fileInfo.size : undefined };
-            } catch {
-              return { ...asset, fileSize: undefined };
-            }
-          })
-        );
-        unseen = [...withSizes, ...unseen.slice(10)] as AssetWithInfo[];
+        // sizeFilter is 'all' — do NOT bulk pre-fetch file sizes. The previous
+        // version fetched info for the first 10 assets here, which added
+        // hundreds of ms to every loadPhotos call. The current card's size is
+        // now fetched lazily in a useEffect below when it becomes visible.
       }
       
       setAssets(unseen);
@@ -517,7 +529,7 @@ export function SwipeScreen({
       {/* Stats row */}
       <View style={styles.statsRow}>
         <View style={[styles.unseenBadge, { backgroundColor: t.surface }]}>
-          <Text style={[styles.unseenText, { color: t.textSub }]}>{unseenCount} left</Text>
+          <Text style={[styles.unseenText, { color: t.textSub }]}>{unseenCount} to review</Text>
         </View>
         
         <View style={styles.progressContainer}>

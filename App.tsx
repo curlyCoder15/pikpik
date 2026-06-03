@@ -32,6 +32,7 @@ const STORAGE_KEYS = {
   HAPTICS_ENABLED: '@pikpik/haptics_enabled',
   IS_PRO: '@pikpik/is_pro',
   SWIPE_FILTERS: '@pikpik/swipe_filters',
+  TO_DELETE_IDS: '@pikpik/to_delete_ids',
 };
 
 function AppContent() {
@@ -59,6 +60,17 @@ function AppContent() {
   useEffect(() => {
     initApp();
   }, []);
+
+  // Persist the pending-delete queue whenever it changes. Gated on isReady so
+  // we don't write an empty [] over the persisted value before hydration has
+  // had a chance to load it.
+  useEffect(() => {
+    if (!isReady) return;
+    AsyncStorage.setItem(
+      STORAGE_KEYS.TO_DELETE_IDS,
+      JSON.stringify(toDeleteIds)
+    ).catch(() => {});
+  }, [toDeleteIds, isReady]);
 
   const initApp = async () => {
     try {
@@ -107,6 +119,7 @@ function AppContent() {
         savedBytesFreed,
         savedHaptics,
         savedIsPro,
+        savedToDelete,
       ] = await Promise.all([
         AsyncStorage.getItem(STORAGE_KEYS.ONBOARDING_COMPLETE),
         AsyncStorage.getItem(STORAGE_KEYS.SWIPES_LEFT),
@@ -117,6 +130,7 @@ function AppContent() {
         AsyncStorage.getItem(STORAGE_KEYS.TOTAL_BYTES_FREED),
         AsyncStorage.getItem(STORAGE_KEYS.HAPTICS_ENABLED),
         AsyncStorage.getItem(STORAGE_KEYS.IS_PRO),
+        AsyncStorage.getItem(STORAGE_KEYS.TO_DELETE_IDS),
       ]);
 
       const today = new Date().toDateString();
@@ -135,6 +149,16 @@ function AppContent() {
       if (savedKept) setTotalKept(parseInt(savedKept, 10));
       if (savedFaved) setTotalFaved(parseInt(savedFaved, 10));
       if (savedBytesFreed) setTotalBytesFreed(parseInt(savedBytesFreed, 10));
+      if (savedToDelete) {
+        try {
+          const parsed = JSON.parse(savedToDelete);
+          if (Array.isArray(parsed)) {
+            setToDeleteIds(parsed.filter((x): x is string => typeof x === 'string'));
+          }
+        } catch {
+          // Malformed JSON — start with empty queue rather than crashing.
+        }
+      }
       if (savedHaptics !== null) setHapticsEnabled(savedHaptics !== 'false');
       // Only fall back to the local cache if RC couldn't be reached. When RC
       // gave us a definitive yes/no, that answer wins — don't let a stale
@@ -294,13 +318,16 @@ function AppContent() {
         setTotalBytesFreed(newTotal);
         await AsyncStorage.setItem(STORAGE_KEYS.TOTAL_BYTES_FREED, String(newTotal));
       }
+      setToDeleteIds([]);
+      setScreen('home');
     } catch (e) {
-      console.log('Delete error:', e);
-      adjustDeleteCount(toDeleteIds.length);
+      // iOS prompt cancelled OR genuine native error. Don't clear the queue
+      // and don't decrement totalDeleted — the photos are still queued, the
+      // swipe-left decisions still count. Stay on the Review screen so the
+      // user can re-tap Delete or restore items individually.
+      console.log('Delete cancelled or failed (queue preserved):', e);
     }
-    setToDeleteIds([]);
-    setScreen('home');
-  }, [toDeleteIds, adjustDeleteCount, totalBytesFreed]);
+  }, [toDeleteIds, totalBytesFreed]);
 
   const handleRemoveFromDelete = useCallback(async (id: string) => {
     setToDeleteIds(prev => prev.filter(i => i !== id));

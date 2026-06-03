@@ -78,7 +78,12 @@ export const URLS = {
 //            "X to review" header now shows the estimated total remaining
 //            across the whole filter (totalCount - seen.size) instead of
 //            capping at the loaded batch size.
+//   olive  → persist the pending-delete queue to AsyncStorage so it survives
+//            app close (was in-memory only — closing the app silently lost
+//            every queued photo and they couldn't be re-reviewed because
+//            they were already marked seen in SQLite). Also preserve the
+//            queue + stats when iOS's native delete prompt is cancelled.
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'yeast';
+export const BUILD_CODE = 'olive';

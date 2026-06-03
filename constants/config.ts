@@ -72,7 +72,13 @@ export const URLS = {
 //            10 native round-trips per load); fetch the current card's
 //            size lazily in a useEffect instead. Also rename the "X left"
 //            top badge to "X to review" for clarity.
+//   yeast  → paginate beyond the 500-photo per-filter cap. MediaLibrary's
+//            endCursor + hasNextPage drive an auto-load effect that fires
+//            silently when the deck has fewer than 20 cards left. The
+//            "X to review" header now shows the estimated total remaining
+//            across the whole filter (totalCount - seen.size) instead of
+//            capping at the loaded batch size.
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'flour';
+export const BUILD_CODE = 'yeast';

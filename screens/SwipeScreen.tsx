@@ -105,6 +105,13 @@ export function SwipeScreen({
   const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest');
   const [mediaType, setMediaType] = useState<'all' | 'photo' | 'video'>('all');
   const [filtersHydrated, setFiltersHydrated] = useState(false);
+
+  // Pagination — MediaLibrary returns at most `first: 500` per call. We use
+  // the endCursor it returns to fetch the next batch when the deck runs low,
+  // so the user can review the entire filtered set, not just the first 500.
+  const [endCursor, setEndCursor] = useState<string | undefined>(undefined);
+  const [hasMore, setHasMore] = useState(false);
+  const [isPaginating, setIsPaginating] = useState(false);
   
   // Reanimated shared values — written from the UI thread by the gesture
   // worklet, read by the animated style worklets. No JS bridge crossings
@@ -174,6 +181,89 @@ export function SwipeScreen({
     }
   }, [assets]);
 
+  // Auto-pagination. When the deck has fewer than 20 unseen photos but the
+  // library has more batches available, silently fetch the next batch and
+  // append. Keeps the user supplied without ever hitting "all caught up"
+  // prematurely. Uses a ref to call the latest closure so the effect's deps
+  // stay short.
+  const loadMoreRef = useRef<() => Promise<void>>(async () => {});
+  loadMoreRef.current = async () => {
+    if (isPaginating || !hasMore || !endCursor) return;
+    setIsPaginating(true);
+    try {
+      const dateRange = getDateRange(dateFilter);
+
+      let mediaTypeFilter: MediaLibrary.MediaTypeValue | MediaLibrary.MediaTypeValue[];
+      if (mediaType === 'photo') {
+        mediaTypeFilter = MediaLibrary.MediaType.photo;
+      } else if (mediaType === 'video') {
+        mediaTypeFilter = MediaLibrary.MediaType.video;
+      } else {
+        mediaTypeFilter = [MediaLibrary.MediaType.photo, MediaLibrary.MediaType.video];
+      }
+
+      const queryOptions: MediaLibrary.AssetsOptions = {
+        first: 500,
+        after: endCursor,
+        album: selectedAlbum ?? undefined,
+        mediaType: mediaTypeFilter,
+        sortBy: [[MediaLibrary.SortBy.creationTime, sortOrder === 'oldest']],
+      };
+      if (dateRange) {
+        queryOptions.createdAfter = dateRange.start;
+        queryOptions.createdBefore = dateRange.end;
+      }
+
+      const result = await MediaLibrary.getAssetsAsync(queryOptions);
+      setEndCursor(result.endCursor);
+      setHasMore(result.hasNextPage);
+
+      let newUnseen = result.assets.filter(
+        (a) => !seenIds.has(a.id) && !toDeleteIds.includes(a.id)
+      );
+
+      // Apply size filter to the new batch if active
+      if (sizeFilter.type !== 'all') {
+        const assetsWithInfo: AssetWithInfo[] = await Promise.all(
+          newUnseen.map(async (asset) => {
+            try {
+              const info = await MediaLibrary.getAssetInfoAsync(asset);
+              const localUri = info.localUri ?? asset.uri;
+              const fileInfo = await FileSystem.getInfoAsync(localUri);
+              return { ...asset, fileSize: fileInfo.exists ? fileInfo.size : undefined };
+            } catch {
+              return { ...asset, fileSize: undefined };
+            }
+          })
+        );
+        newUnseen = assetsWithInfo.filter((a) => {
+          if (!a.fileSize) return false;
+          if (sizeFilter.minBytes && a.fileSize < sizeFilter.minBytes) return false;
+          if (sizeFilter.maxBytes && a.fileSize > sizeFilter.maxBytes) return false;
+          return true;
+        });
+      }
+
+      setAssets((prev) => [...prev, ...(newUnseen as AssetWithInfo[])]);
+    } catch (e) {
+      console.log('Pagination error:', e);
+    } finally {
+      setIsPaginating(false);
+    }
+  };
+
+  useEffect(() => {
+    if (
+      !isLoading &&
+      !isPaginating &&
+      filtersHydrated &&
+      hasMore &&
+      assets.length < 20
+    ) {
+      loadMoreRef.current();
+    }
+  }, [assets.length, hasMore, isLoading, isPaginating, filtersHydrated]);
+
   // Lazy fetch of the current card's file size for the size badge. Runs only
   // when current changes to a photo we haven't sized yet. Replaces the old
   // bulk pre-fetch in loadPhotos that ran for the first 10 assets.
@@ -235,7 +325,11 @@ export function SwipeScreen({
       
       const result = await MediaLibrary.getAssetsAsync(queryOptions);
       setTotalInAlbum(result.totalCount);
-      
+      // Remember the cursor + whether more batches exist, so the auto-load
+      // effect below can fetch beyond the first 500 when the deck runs low.
+      setEndCursor(result.endCursor);
+      setHasMore(result.hasNextPage);
+
       // Get seen IDs from database
       let seen: Set<string>;
       if (dateRange) {
@@ -454,7 +548,15 @@ export function SwipeScreen({
 
   const progress = ((CONFIG.FREE_DAILY_SWIPES - swipesLeft) / CONFIG.FREE_DAILY_SWIPES) * 100;
   const albumName = selectedAlbum?.title ?? 'All Photos';
-  const unseenCount = assets.length;
+  // When more batches exist, show an estimate of total unseen across the
+  // whole filtered set (not just what's loaded into the deck). The estimate
+  // is totalCount - seen.size — slightly approximate (doesn't subtract the
+  // delete queue's overlap with this filter or photos failing the size
+  // filter), but accurate enough as a header signal and no longer caps at
+  // the batch size. When all batches are loaded, show the exact loaded count.
+  const unseenCount = hasMore
+    ? Math.max(0, totalInAlbum - seenIds.size)
+    : assets.length;
   const dateLabel = getDateFilterLabel(dateFilter);
   const sizeLabel = getSizeFilterLabel(sizeFilter);
 
@@ -566,6 +668,11 @@ export function SwipeScreen({
             </Text>
           </View>
         ) : !current ? (
+          (isPaginating || hasMore) ? (
+            <View style={[styles.placeholder, { backgroundColor: t.surface }]}>
+              <Text style={{ color: t.textMuted }}>Loading more photos…</Text>
+            </View>
+          ) : (
           <View style={[styles.placeholder, { backgroundColor: t.surface }]}>
             <Ionicons name="leaf-outline" size={48} color={t.success} />
             <Text style={{ color: t.text, marginTop: 16, fontWeight: '600' }}>
@@ -593,6 +700,7 @@ export function SwipeScreen({
               </TouchableOpacity>
             </View>
           </View>
+          )
         ) : (
           <View style={styles.deck}>
             <Animated.View style={[styles.badge, styles.badgeLeft, deleteBadgeStyle]}>

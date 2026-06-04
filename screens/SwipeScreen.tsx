@@ -161,13 +161,21 @@ function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) 
       {localUri ? (
         <VideoPlayerView uri={localUri} style={StyleSheet.absoluteFill} />
       ) : isFetching ? (
-        <View style={videoOverlayStyles.spinnerBadge}>
-          <ActivityIndicator size="small" color="#fff" />
+        <View style={videoOverlayStyles.centerOverlay}>
+          <View style={videoOverlayStyles.centerCard}>
+            <ActivityIndicator size="small" color="#fff" />
+            <Text style={videoOverlayStyles.centerText}>Loading from iCloud…</Text>
+          </View>
         </View>
       ) : (
-        <View style={videoOverlayStyles.cloudBadge}>
-          <Ionicons name="cloud-outline" size={14} color="#fff" />
-          <Text style={videoOverlayStyles.cloudText}>iCloud · preview only</Text>
+        <View style={videoOverlayStyles.centerOverlay}>
+          <View style={videoOverlayStyles.centerCard}>
+            <Ionicons name="cloud-outline" size={28} color="#fff" />
+            <Text style={videoOverlayStyles.centerTitle}>Preview only</Text>
+            <Text style={videoOverlayStyles.centerText}>
+              Original lives in iCloud. Connect to wifi to play it.
+            </Text>
+          </View>
         </View>
       )}
     </View>
@@ -175,33 +183,34 @@ function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) 
 }
 
 const videoOverlayStyles = StyleSheet.create({
-  spinnerBadge: {
-    position: 'absolute',
-    top: spacing.md,
-    right: spacing.md,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+  centerOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.35)',
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: spacing.lg,
   },
-  cloudBadge: {
-    position: 'absolute',
-    top: spacing.md,
-    right: spacing.md,
-    flexDirection: 'row',
+  centerCard: {
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderRadius: radius.lg,
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 12,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    gap: 6,
+    maxWidth: 260,
   },
-  cloudText: {
+  centerTitle: {
     color: '#fff',
-    fontSize: 11,
-    fontWeight: '600',
+    fontSize: 14,
+    fontWeight: '700',
+    letterSpacing: 0.3,
+  },
+  centerText: {
+    color: '#fff',
+    fontSize: 12,
+    textAlign: 'center',
+    opacity: 0.9,
+    lineHeight: 17,
   },
 });
 

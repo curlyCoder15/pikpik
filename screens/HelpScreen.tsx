@@ -90,6 +90,27 @@ const HELP_SECTIONS: HelpSection[] = [
     ],
   },
   {
+    title: 'VIDEOS & iCLOUD',
+    items: [
+      {
+        icon: 'cloud-outline',
+        iconColor: '#4A90E2',
+        title: 'Why some videos say "Preview only"',
+        description: 'iOS evicts older videos to iCloud to free up space on your phone — only a thumbnail stays local. The thumbnail shows on the card so you can still decide keep/delete, but playback needs the full file.',
+      },
+      {
+        icon: 'wifi-outline',
+        title: 'How to make them play',
+        description: 'Connect to wifi and give Pikpik a few seconds on each card — iOS downloads the video in the background. The next video starts downloading as soon as you reach the current one, so a steady pace works best.',
+      },
+      {
+        icon: 'phone-portrait-outline',
+        title: 'Or change iOS Photos settings',
+        description: 'Settings → Photos → switch from "Optimize iPhone Storage" to "Download and Keep Originals". Uses more storage, but every video plays instantly.',
+      },
+    ],
+  },
+  {
     title: 'TIPS',
     items: [
       {

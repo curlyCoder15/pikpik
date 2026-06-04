@@ -131,7 +131,21 @@ export const URLS = {
 //            tacos. Now they still don't play but the content shows.
 //            Also smooths the brief moment between mount and player
 //            load — instead of black → video, it's still → video.
+//   biryani → make iCloud videos actually play. Three changes:
+//             1. Explicit shouldDownloadFromNetwork:true on the
+//                getAssetInfoAsync call so iOS pulls the video from
+//                iCloud if it's not on disk. (Default on paper, but
+//                being explicit guards against any version drift.)
+//             2. Prefetch the NEXT video's localUri the moment the
+//                current card becomes current, so the iCloud download
+//                starts while the user is still on the current card.
+//                By the time they swipe over, the file is already on
+//                disk and the player just plays.
+//             3. Real feedback on the card: small spinner badge while
+//                we're fetching, "iCloud · preview only" cloud badge
+//                if the fetch finishes without a localUri (genuinely
+//                not available — no signal / iCloud disabled / etc.).
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'kimchi';
+export const BUILD_CODE = 'biryani';

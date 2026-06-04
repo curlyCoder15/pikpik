@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Dimensions, ActivityIndicator } from 'react-native';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Ionicons } from '@expo/vector-icons';
@@ -109,32 +109,47 @@ interface SwipeScreenProps {
 // URI on first render.
 function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) {
   const [localUri, setLocalUri] = useState<string | null>(null);
+  const [isFetching, setIsFetching] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
+    setIsFetching(true);
     (async () => {
       try {
-        const info = await MediaLibrary.getAssetInfoAsync(asset);
-        if (!cancelled) setLocalUri(info.localUri ?? null);
+        // Explicit shouldDownloadFromNetwork: true forces iOS to pull the
+        // file from iCloud if it's not already on disk. The default for
+        // getAssetInfoAsync is "true" on paper, but being explicit guards
+        // against any expo-media-library version where that defaulted
+        // wrong. For users with "Optimize iPhone Storage" enabled (the
+        // iOS default), most older videos live in iCloud, not on the
+        // device, so this is the only way to play them.
+        const info = await MediaLibrary.getAssetInfoAsync(asset, {
+          shouldDownloadFromNetwork: true,
+        });
+        if (!cancelled) {
+          setLocalUri(info.localUri ?? null);
+          setIsFetching(false);
+        }
       } catch {
-        if (!cancelled) setLocalUri(null);
+        if (!cancelled) {
+          setLocalUri(null);
+          setIsFetching(false);
+        }
       }
     })();
     return () => { cancelled = true; };
   }, [asset.id]);
 
-  // Render the still / poster frame as the base of the card via expo-image.
-  // expo-image CAN handle ph:// URIs (unlike useVideoPlayer / AVFoundation),
-  // and for videos it resolves to the asset's representative still on iOS
-  // (typically the first frame). This means three things:
-  //   1. While localUri is being fetched, the user sees the actual video
-  //      content as a still, not a black placeholder.
-  //   2. If the video is iCloud-only (no localUri), the still still shows
-  //      so the user can see what they're swiping on. They lose playback
-  //      but keep the content preview, which is far better than black.
-  //   3. Once localUri lands, the VideoPlayerView overlays on top with
-  //      contentFit:'cover' matching the still, so the transition is
-  //      visually seamless.
+  // Three layers stacked:
+  //   1. Still / poster via expo-image — always present, always visible.
+  //      expo-image CAN handle ph:// URIs for video posters (unlike
+  //      AVFoundation, which is why we resolve to file:// before playback).
+  //   2. Once localUri lands, VideoPlayerView overlays on top playing the
+  //      file. contentFit cover-matches the still so the swap is invisible.
+  //   3. If we're still fetching, a small spinner overlay in the corner.
+  //      If we finished fetching but no localUri came back (iCloud
+  //      download genuinely unavailable), a "cloud" badge so the user
+  //      knows why playback didn't happen.
   return (
     <View style={style}>
       <Image
@@ -143,12 +158,52 @@ function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) 
         contentFit="cover"
         cachePolicy="memory-disk"
       />
-      {localUri && (
+      {localUri ? (
         <VideoPlayerView uri={localUri} style={StyleSheet.absoluteFill} />
+      ) : isFetching ? (
+        <View style={videoOverlayStyles.spinnerBadge}>
+          <ActivityIndicator size="small" color="#fff" />
+        </View>
+      ) : (
+        <View style={videoOverlayStyles.cloudBadge}>
+          <Ionicons name="cloud-outline" size={14} color="#fff" />
+          <Text style={videoOverlayStyles.cloudText}>iCloud · preview only</Text>
+        </View>
       )}
     </View>
   );
 }
+
+const videoOverlayStyles = StyleSheet.create({
+  spinnerBadge: {
+    position: 'absolute',
+    top: spacing.md,
+    right: spacing.md,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cloudBadge: {
+    position: 'absolute',
+    top: spacing.md,
+    right: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+  },
+  cloudText: {
+    color: '#fff',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+});
 
 function VideoPlayerView({ uri, style }: { uri: string; style: any }) {
   const player = useVideoPlayer(uri, (p) => {
@@ -367,6 +422,18 @@ export function SwipeScreen({
       }
     })();
   }, [current?.id]);
+
+  // Prefetch the next video's localUri while the user is still looking at the
+  // current card. For iCloud-only videos, getAssetInfoAsync triggers the
+  // download — which can take seconds — and that download starts NOW instead
+  // of when the user swipes to the next card. By the time VideoCard mounts
+  // for `next`, the file is already on disk and useVideoPlayer can play it
+  // immediately. Fire-and-forget; we don't use the result.
+  useEffect(() => {
+    if (next?.mediaType !== 'video') return;
+    MediaLibrary.getAssetInfoAsync(next, { shouldDownloadFromNetwork: true })
+      .catch(() => {});
+  }, [next?.id]);
 
   const checkPermission = async () => {
     const { status } = await MediaLibrary.requestPermissionsAsync();

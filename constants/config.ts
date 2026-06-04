@@ -145,7 +145,20 @@ export const URLS = {
 //                we're fetching, "iCloud · preview only" cloud badge
 //                if the fetch finishes without a localUri (genuinely
 //                not available — no signal / iCloud disabled / etc.).
+//   falafel → clearer messaging for iCloud-only videos. The corner
+//             badge from biryani was too subtle — users would see
+//             the still poster and think the app was broken because
+//             playback never started. Replaced with a centered card
+//             overlay with a dim background tint, an iCloud icon, a
+//             "Preview only" title, and copy explaining what's
+//             happening + how to fix it ("Connect to wifi to play").
+//             Loading state mirrors the same layout with a spinner
+//             so users see motion. Plus a new "Videos & iCloud"
+//             section in the Help screen explaining iOS's "Optimize
+//             iPhone Storage" feature and how to switch to
+//             "Download and Keep Originals" if they want every video
+//             to play instantly.
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'biryani';
+export const BUILD_CODE = 'falafel';

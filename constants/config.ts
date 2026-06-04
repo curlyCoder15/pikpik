@@ -89,7 +89,14 @@ export const URLS = {
 //            the photo-library URI scheme) — visible in Console.app
 //            device logs, manifested as video card crashes on real
 //            devices.
+//   pasta  → batch the bytes-credit fetch in App.tsx handleConfirmDelete.
+//            ramen batched the file-info fetches in SwipeScreen and
+//            ReviewScreen, but the bytes-credit calc in App.tsx still
+//            did Promise.all over the entire delete queue without
+//            chunking. Tap-Delete on a 30+ photo queue fired 60+
+//            concurrent native calls and crashed the device. Now in
+//            chunks of 10 same as everywhere else.
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'pho';
+export const BUILD_CODE = 'pasta';

@@ -290,22 +290,32 @@ function AppContent() {
     // Capture file sizes BEFORE deletion — after delete, getAssetInfoAsync
     // throws. Photos still on iCloud only (no localUri) count as 0 bytes,
     // which understates the freed amount but doesn't lie.
+    //
+    // Batched in chunks of 10. A previous version did Promise.all over the
+    // entire queue, which for a 30+ photo queue meant 60+ parallel native
+    // calls (getAssetInfoAsync + getInfoAsync) and crashed real devices on
+    // tap-Delete. Same fix shape as ramen — keep peak in-flight native
+    // calls low so the bridge doesn't tip over.
+    const BATCH = 10;
     let bytesToCredit = 0;
     try {
-      const sizes = await Promise.all(
-        toDeleteIds.map(async (id) => {
-          try {
-            const info = await MediaLibrary.getAssetInfoAsync(id);
-            const localUri = info.localUri;
-            if (!localUri) return 0;
-            const fi = await FileSystem.getInfoAsync(localUri);
-            return fi.exists ? fi.size : 0;
-          } catch {
-            return 0;
-          }
-        })
-      );
-      bytesToCredit = sizes.reduce((sum, s) => sum + s, 0);
+      for (let i = 0; i < toDeleteIds.length; i += BATCH) {
+        const chunk = toDeleteIds.slice(i, i + BATCH);
+        const chunkSizes = await Promise.all(
+          chunk.map(async (id) => {
+            try {
+              const info = await MediaLibrary.getAssetInfoAsync(id);
+              const localUri = info.localUri;
+              if (!localUri) return 0;
+              const fi = await FileSystem.getInfoAsync(localUri);
+              return fi.exists ? fi.size : 0;
+            } catch {
+              return 0;
+            }
+          })
+        );
+        for (const s of chunkSizes) bytesToCredit += s;
+      }
     } catch {
       bytesToCredit = 0;
     }

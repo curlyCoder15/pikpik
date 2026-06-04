@@ -82,7 +82,14 @@ export const URLS = {
 //            of Promise.all(500) — fixes "crashes when reviewing pending
 //            deletes" and "crashes when sorting videos by file size" by
 //            keeping native bridge memory low.
+//   pho    → VideoCard now resolves the real file:// localUri via
+//            getAssetInfoAsync before instantiating useVideoPlayer.
+//            Passing ph:// URIs directly to the player was triggering
+//            FIGSANDBOX err=-17507 (CoreMedia sandbox refusing to read
+//            the photo-library URI scheme) — visible in Console.app
+//            device logs, manifested as video card crashes on real
+//            devices.
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'ramen';
+export const BUILD_CODE = 'pho';

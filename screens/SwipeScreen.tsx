@@ -93,13 +93,40 @@ interface SwipeScreenProps {
   onShowPaywall: () => void;
 }
 
-// Separate component for video card to properly use the hook
-function VideoCard({ uri, style }: { uri: string; style: any }) {
-  const player = useVideoPlayer(uri, player => {
+// Video card. Resolves the real file:// localUri via MediaLibrary's
+// getAssetInfoAsync before handing it to useVideoPlayer. Passing the raw
+// `ph://` asset URI to the player triggers iOS's CoreMedia sandbox to deny
+// reads (FIGSANDBOX err=-17507), which surfaces as crashes / freezes on
+// real devices when the user scrolls to a video card. While we're waiting
+// for the lookup, we render a black placeholder of the same size.
+function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) {
+  const [localUri, setLocalUri] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const info = await MediaLibrary.getAssetInfoAsync(asset);
+        if (!cancelled) setLocalUri(info.localUri ?? null);
+      } catch {
+        if (!cancelled) setLocalUri(null);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [asset.id]);
+
+  // useVideoPlayer requires a string source — we pass empty until we have
+  // the real localUri, and the configure callback only starts playback
+  // once a real URI is available.
+  const player = useVideoPlayer(localUri ?? '', (player) => {
     player.loop = true;
     player.muted = true;
-    player.play();
+    if (localUri) player.play();
   });
+
+  if (!localUri) {
+    return <View style={[style, { backgroundColor: '#000' }]} />;
+  }
 
   return (
     <VideoView
@@ -767,7 +794,7 @@ export function SwipeScreen({
             <GestureDetector gesture={cardSwipeGesture}>
               <Animated.View style={[styles.card, cardStyle]}>
               {isVideo ? (
-                <VideoCard uri={current.uri} style={styles.video} />
+                <VideoCard asset={current} style={styles.video} />
               ) : (
                 <Image source={{ uri: current.uri }} style={styles.image} contentFit="cover" cachePolicy="memory-disk" />
               )}

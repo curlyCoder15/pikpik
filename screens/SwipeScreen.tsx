@@ -123,10 +123,31 @@ function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) 
     return () => { cancelled = true; };
   }, [asset.id]);
 
-  if (!localUri) {
-    return <View style={[style, { backgroundColor: '#000' }]} />;
-  }
-  return <VideoPlayerView uri={localUri} style={style} />;
+  // Render the still / poster frame as the base of the card via expo-image.
+  // expo-image CAN handle ph:// URIs (unlike useVideoPlayer / AVFoundation),
+  // and for videos it resolves to the asset's representative still on iOS
+  // (typically the first frame). This means three things:
+  //   1. While localUri is being fetched, the user sees the actual video
+  //      content as a still, not a black placeholder.
+  //   2. If the video is iCloud-only (no localUri), the still still shows
+  //      so the user can see what they're swiping on. They lose playback
+  //      but keep the content preview, which is far better than black.
+  //   3. Once localUri lands, the VideoPlayerView overlays on top with
+  //      contentFit:'cover' matching the still, so the transition is
+  //      visually seamless.
+  return (
+    <View style={style}>
+      <Image
+        source={{ uri: asset.uri }}
+        style={StyleSheet.absoluteFill}
+        contentFit="cover"
+        cachePolicy="memory-disk"
+      />
+      {localUri && (
+        <VideoPlayerView uri={localUri} style={StyleSheet.absoluteFill} />
+      )}
+    </View>
+  );
 }
 
 function VideoPlayerView({ uri, style }: { uri: string; style: any }) {

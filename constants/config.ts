@@ -122,7 +122,16 @@ export const URLS = {
 //            this size" + hint about iCloud) instead of the misleading
 //            "You did it" copy that fired regardless of why the deck
 //            was empty.
+//   kimchi → video poster fallback. VideoCard now ALWAYS renders the
+//            asset's still / first frame via expo-image (ph:// works
+//            for posters even though it fails for AVFoundation
+//            playback). VideoPlayerView overlays on top once localUri
+//            resolves. Solves: iCloud-only videos that never had a
+//            localUri so they stayed as a black card forever after
+//            tacos. Now they still don't play but the content shows.
+//            Also smooths the brief moment between mount and player
+//            load — instead of black → video, it's still → video.
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'tagine';
+export const BUILD_CODE = 'kimchi';

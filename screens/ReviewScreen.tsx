@@ -8,6 +8,7 @@ import * as MediaLibrary from 'expo-media-library';
 import { typography, spacing, radius } from '../constants/tokens';
 import { useColors } from '../hooks/useColors';
 import { BackSwipeZone } from '../components/BackSwipeZone';
+import { LoadingPulse } from '../components/LoadingPulse';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const THUMB_SIZE = (SCREEN_WIDTH - spacing.lg * 2 - spacing.xs * 2) / 3;
@@ -182,7 +183,7 @@ export function ReviewScreen({
       {/* Grid */}
       {isLoading ? (
         <View style={styles.emptyState}>
-          <Text style={{ color: t.textMuted }}>Loading...</Text>
+          <LoadingPulse label="Loading your queue…" />
         </View>
       ) : assets.length === 0 ? (
         <View style={styles.emptyState}>

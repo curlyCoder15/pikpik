@@ -105,7 +105,16 @@ export const URLS = {
 //            player component is only mounted once a real URI exists,
 //            so its useVideoPlayer gets the real URI on first render.
 //            Plus key={asset.id} so React fully remounts per asset.
+//   gelato → polish: "Clear" button at the end of the filter row that
+//            resets all filters (date/size/media type/sort/album) to
+//            defaults in one tap. Only shows when something's actually
+//            non-default. Plus a new <LoadingPulse /> component that
+//            "breathes" the heart-check logo (scale 0.85↔1.05 on a
+//            slow ease) used wherever we were showing static "Loading"
+//            text — feels alive, on theme with the "Breathe" tagline,
+//            and runs on the UI thread via Reanimated so it stays
+//            smooth while JS is busy fetching.
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'tacos';
+export const BUILD_CODE = 'gelato';

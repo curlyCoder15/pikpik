@@ -24,6 +24,7 @@ import { AlbumPickerModal, AlbumWithCover } from '../components/AlbumPickerModal
 import { DateFilterModal, DateFilter, getDateFilterLabel, getDateRange } from '../components/DateFilterModal';
 import { SizeFilterModal, SizeFilter, getSizeFilterLabel, formatFileSize } from '../components/SizeFilterModal';
 import { BackSwipeZone } from '../components/BackSwipeZone';
+import { LoadingPulse } from '../components/LoadingPulse';
 import { useColors } from '../hooks/useColors';
 import * as db from '../database/db';
 
@@ -500,6 +501,24 @@ export function SwipeScreen({
     setAssets([]);
   };
 
+  // True if any filter is off its default. Drives the visibility of the
+  // "Clear" button — we hide it when there's nothing to clear.
+  const anyFilterActive =
+    dateFilter.type !== 'all' ||
+    sizeFilter.type !== 'all' ||
+    mediaType !== 'all' ||
+    sortOrder !== 'newest' ||
+    selectedAlbum !== null;
+
+  const clearAllFilters = () => {
+    setDateFilter({ type: 'all' });
+    setSizeFilter({ type: 'all' });
+    setMediaType('all');
+    setSortOrder('newest');
+    setSelectedAlbum(null);
+    setAssets([]);
+  };
+
   // The whole gesture runs on the UI thread as a worklet — onUpdate writes
   // to shared values, onEnd makes the swipe-out / snap-back decision and
   // bridges back to JS only at the end. Memoized on [current, canSwipe] so
@@ -666,12 +685,24 @@ export function SwipeScreen({
           />
         </TouchableOpacity>
         
-        <TouchableOpacity 
-          style={[styles.sortButton, { backgroundColor: t.surface }]} 
+        <TouchableOpacity
+          style={[styles.sortButton, { backgroundColor: t.surface }]}
           onPress={() => setSortOrder(prev => prev === 'newest' ? 'oldest' : 'newest')}
         >
           <Ionicons name={sortOrder === 'newest' ? 'arrow-down' : 'arrow-up'} size={14} color={t.textSub} />
         </TouchableOpacity>
+
+        {/* Clear-all button. Only appears when at least one filter is off
+            its default — keeps the row uncluttered otherwise. */}
+        {anyFilterActive && (
+          <TouchableOpacity
+            style={[styles.clearButton, { backgroundColor: `${t.terracotta}15` }]}
+            onPress={clearAllFilters}
+          >
+            <Ionicons name="close-circle" size={14} color={t.terracotta} />
+            <Text style={[styles.filterText, { color: t.terracotta }]}>Clear</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* Stats row */}
@@ -701,7 +732,7 @@ export function SwipeScreen({
       <View style={styles.cardContainer}>
         {isLoading ? (
           <View style={[styles.placeholder, { backgroundColor: t.surface }]}>
-            <Text style={{ color: t.textMuted }}>Pulling up your photos…</Text>
+            <LoadingPulse label="Pulling up your photos…" />
           </View>
         ) : !hasPermission ? (
           <View style={[styles.placeholder, { backgroundColor: t.surface }]}>
@@ -716,7 +747,7 @@ export function SwipeScreen({
         ) : !current ? (
           (isPaginating || hasMore) ? (
             <View style={[styles.placeholder, { backgroundColor: t.surface }]}>
-              <Text style={{ color: t.textMuted }}>Loading more photos…</Text>
+              <LoadingPulse label="Loading more photos…" />
             </View>
           ) : (
           <View style={[styles.placeholder, { backgroundColor: t.surface }]}>
@@ -891,6 +922,7 @@ const styles = StyleSheet.create({
   filterText: { fontSize: 12, fontWeight: '600' },
   lockIcon: { marginLeft: 2 },
   sortButton: { padding: 6, borderRadius: radius.md },
+  clearButton: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.md, marginLeft: 'auto' },
   statsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.lg, paddingVertical: spacing.xs },
   unseenBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.md },
   unseenText: { fontSize: 12, fontWeight: '600' },

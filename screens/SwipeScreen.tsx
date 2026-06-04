@@ -94,11 +94,18 @@ interface SwipeScreenProps {
 }
 
 // Video card. Resolves the real file:// localUri via MediaLibrary's
-// getAssetInfoAsync before handing it to useVideoPlayer. Passing the raw
-// `ph://` asset URI to the player triggers iOS's CoreMedia sandbox to deny
-// reads (FIGSANDBOX err=-17507), which surfaces as crashes / freezes on
-// real devices when the user scrolls to a video card. While we're waiting
-// for the lookup, we render a black placeholder of the same size.
+// getAssetInfoAsync (passing the raw ph:// URI to AVFoundation triggers
+// FIGSANDBOX err=-17507 — see pho), then renders the inner player.
+//
+// Split into two components for a specific reason: useVideoPlayer captures
+// its source argument on the FIRST render only. Subsequent renders with a
+// different source do NOT update the existing player; to swap the source
+// later you'd have to call player.replace(). Previous version used
+// useVideoPlayer(localUri ?? '', ...) so on first mount the player was
+// created with '' as its source and never recovered when the URI arrived
+// — every video card stayed black. Now the inner player component is only
+// mounted once a real URI exists, so its useVideoPlayer call gets the real
+// URI on first render.
 function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) {
   const [localUri, setLocalUri] = useState<string | null>(null);
 
@@ -115,18 +122,18 @@ function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) 
     return () => { cancelled = true; };
   }, [asset.id]);
 
-  // useVideoPlayer requires a string source — we pass empty until we have
-  // the real localUri, and the configure callback only starts playback
-  // once a real URI is available.
-  const player = useVideoPlayer(localUri ?? '', (player) => {
-    player.loop = true;
-    player.muted = true;
-    if (localUri) player.play();
-  });
-
   if (!localUri) {
     return <View style={[style, { backgroundColor: '#000' }]} />;
   }
+  return <VideoPlayerView uri={localUri} style={style} />;
+}
+
+function VideoPlayerView({ uri, style }: { uri: string; style: any }) {
+  const player = useVideoPlayer(uri, (p) => {
+    p.loop = true;
+    p.muted = true;
+    p.play();
+  });
 
   return (
     <VideoView
@@ -794,7 +801,7 @@ export function SwipeScreen({
             <GestureDetector gesture={cardSwipeGesture}>
               <Animated.View style={[styles.card, cardStyle]}>
               {isVideo ? (
-                <VideoCard asset={current} style={styles.video} />
+                <VideoCard key={current.id} asset={current} style={styles.video} />
               ) : (
                 <Image source={{ uri: current.uri }} style={styles.image} contentFit="cover" cachePolicy="memory-disk" />
               )}

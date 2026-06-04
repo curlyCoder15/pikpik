@@ -96,7 +96,16 @@ export const URLS = {
 //            chunking. Tap-Delete on a 30+ photo queue fired 60+
 //            concurrent native calls and crashed the device. Now in
 //            chunks of 10 same as everywhere else.
+//   tacos  → fix videos staying black after pho. pho called
+//            useVideoPlayer(localUri ?? '', ...) on first render, but
+//            useVideoPlayer captures the source ARGUMENT only on the
+//            first call — passing '' meant the player was created
+//            sourceless and never recovered when localUri arrived.
+//            Split VideoCard into loader + VideoPlayerView so the inner
+//            player component is only mounted once a real URI exists,
+//            so its useVideoPlayer gets the real URI on first render.
+//            Plus key={asset.id} so React fully remounts per asset.
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'pasta';
+export const BUILD_CODE = 'tacos';

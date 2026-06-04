@@ -76,7 +76,13 @@ export const URLS = {
 //   flour  → parallel review fetch, lazy current-card size, "X to review"
 //   yeast  → paginate via endCursor — fixes the 500-photo per-filter cap
 //   olive  → persist delete queue + preserve queue/stats on iOS cancel
+//   ramen  → top-level <ErrorBoundary /> for JS crash visibility (shows
+//            error + stack + component stack on a screen the user can
+//            screenshot). Batch file-size lookups in chunks of 10 instead
+//            of Promise.all(500) — fixes "crashes when reviewing pending
+//            deletes" and "crashes when sorting videos by file size" by
+//            keeping native bridge memory low.
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'olive';
+export const BUILD_CODE = 'ramen';

@@ -18,6 +18,7 @@ import { SettingsScreen } from './screens/SettingsScreen';
 import { ReviewScreen } from './screens/ReviewScreen';
 import { PaywallScreen } from './screens/PaywallScreen';
 import { HelpScreen } from './screens/HelpScreen';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 type Screen = 'splash' | 'onboarding' | 'home' | 'swipe' | 'settings' | 'review' | 'paywall' | 'help';
 
@@ -440,12 +441,14 @@ function AppContent() {
 
 export default function App() {
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <SafeAreaProvider>
-        <ThemeProvider>
-          <AppContent />
-        </ThemeProvider>
-      </SafeAreaProvider>
-    </GestureHandlerRootView>
+    <ErrorBoundary>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <SafeAreaProvider>
+          <ThemeProvider>
+            <AppContent />
+          </ThemeProvider>
+        </SafeAreaProvider>
+      </GestureHandlerRootView>
+    </ErrorBoundary>
   );
 }

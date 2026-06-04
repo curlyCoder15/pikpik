@@ -46,15 +46,20 @@ export function ReviewScreen({
 
     setIsLoading(true);
     try {
-      // Parallel fetch. Was previously serial via for...of await, which scaled
-      // linearly with queue size — a 30-photo queue could take 2-3 seconds to
-      // render. Promise.all collapses that to ~the time of one native call.
-      const results = await Promise.all(
-        toDeleteIds.map((id) =>
-          MediaLibrary.getAssetInfoAsync(id).catch(() => null)
-        )
-      );
-      setAssets(results.filter((a): a is MediaLibrary.AssetInfo => a !== null));
+      // Batched fetch — 10 native getAssetInfoAsync calls at a time. A queue
+      // of 100+ photos in pure Promise.all was hitting peak-memory limits on
+      // real devices and looking like a crash. Batching keeps the UI thread
+      // responsive between chunks.
+      const BATCH = 10;
+      const all: MediaLibrary.AssetInfo[] = [];
+      for (let i = 0; i < toDeleteIds.length; i += BATCH) {
+        const chunk = toDeleteIds.slice(i, i + BATCH);
+        const chunkResults = await Promise.all(
+          chunk.map((id) => MediaLibrary.getAssetInfoAsync(id).catch(() => null))
+        );
+        for (const r of chunkResults) if (r) all.push(r);
+      }
+      setAssets(all);
     } catch (e) {
       console.log('Error loading assets:', e);
     } finally {

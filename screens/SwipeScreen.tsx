@@ -33,6 +33,41 @@ const CARD_HEIGHT = CARD_WIDTH * (4 / 3);
 const SWIPE_THRESHOLD = SCREEN_WIDTH * 0.22;
 const SWIPE_OUT_DURATION = 180;
 const FILTERS_STORAGE_KEY = '@pikpik/swipe_filters';
+// Cap concurrent native file-info round-trips. The previous version did
+// Promise.all over 500 assets which on a real device meant ~1000 concurrent
+// native calls (getAssetInfoAsync + FileSystem.getInfoAsync per asset).
+// That OOMed / blocked the UI thread long enough to look like a crash,
+// especially for videos. Batching 10 at a time keeps peak memory low and
+// lets the UI breathe between batches.
+const FILE_INFO_BATCH_SIZE = 10;
+
+/**
+ * Fetches per-asset file size info in chunks of FILE_INFO_BATCH_SIZE rather
+ * than firing all native calls at once. Returns assets enriched with
+ * fileSize where available.
+ */
+async function batchFetchSizes<T extends MediaLibrary.Asset>(
+  assets: T[]
+): Promise<Array<T & { fileSize?: number }>> {
+  const results: Array<T & { fileSize?: number }> = [];
+  for (let i = 0; i < assets.length; i += FILE_INFO_BATCH_SIZE) {
+    const batch = assets.slice(i, i + FILE_INFO_BATCH_SIZE);
+    const batchResults = await Promise.all(
+      batch.map(async (asset) => {
+        try {
+          const info = await MediaLibrary.getAssetInfoAsync(asset);
+          const localUri = info.localUri ?? asset.uri;
+          const fileInfo = await FileSystem.getInfoAsync(localUri);
+          return { ...asset, fileSize: fileInfo.exists ? fileInfo.size : undefined };
+        } catch {
+          return { ...asset, fileSize: undefined };
+        }
+      })
+    );
+    results.push(...batchResults);
+  }
+  return results;
+}
 
 type PersistedFilters = {
   album: AlbumWithCover | null;
@@ -224,18 +259,7 @@ export function SwipeScreen({
 
       // Apply size filter to the new batch if active
       if (sizeFilter.type !== 'all') {
-        const assetsWithInfo: AssetWithInfo[] = await Promise.all(
-          newUnseen.map(async (asset) => {
-            try {
-              const info = await MediaLibrary.getAssetInfoAsync(asset);
-              const localUri = info.localUri ?? asset.uri;
-              const fileInfo = await FileSystem.getInfoAsync(localUri);
-              return { ...asset, fileSize: fileInfo.exists ? fileInfo.size : undefined };
-            } catch {
-              return { ...asset, fileSize: undefined };
-            }
-          })
-        );
+        const assetsWithInfo = await batchFetchSizes(newUnseen);
         newUnseen = assetsWithInfo.filter((a) => {
           if (!a.fileSize) return false;
           if (sizeFilter.minBytes && a.fileSize < sizeFilter.minBytes) return false;
@@ -344,22 +368,10 @@ export function SwipeScreen({
         !seen.has(a.id) && !toDeleteIds.includes(a.id)
       );
       
-      // Get file sizes for size filtering
+      // Get file sizes for size filtering — batched to avoid blasting the
+      // native bridge with 500 parallel calls on a real device.
       if (sizeFilter.type !== 'all') {
-        const assetsWithInfo: AssetWithInfo[] = await Promise.all(
-          unseen.map(async (asset) => {
-            try {
-              const info = await MediaLibrary.getAssetInfoAsync(asset);
-              const localUri = info.localUri ?? asset.uri;
-              const fileInfo = await FileSystem.getInfoAsync(localUri);
-              return { ...asset, fileSize: fileInfo.exists ? fileInfo.size : undefined };
-            } catch {
-              return { ...asset, fileSize: undefined };
-            }
-          })
-        );
-
-        // Apply size filter
+        const assetsWithInfo = await batchFetchSizes(unseen);
         unseen = assetsWithInfo.filter(a => {
           if (!a.fileSize) return false;
           if (sizeFilter.minBytes && a.fileSize < sizeFilter.minBytes) return false;

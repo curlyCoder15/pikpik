@@ -114,7 +114,15 @@ export const URLS = {
 //            text — feels alive, on theme with the "Breathe" tagline,
 //            and runs on the UI thread via Reanimated so it stays
 //            smooth while JS is busy fetching.
+//   tagine → bump auto-pagination threshold from 20 to 50 so the deck
+//            keeps a comfortable buffer (helps videos especially —
+//            each card "spends" slower, chasing pagination at the
+//            bottom felt laggy at 20). Plus a dedicated empty-state
+//            for size filter when no items match ("No matches for
+//            this size" + hint about iCloud) instead of the misleading
+//            "You did it" copy that fired regardless of why the deck
+//            was empty.
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'gelato';
+export const BUILD_CODE = 'tagine';

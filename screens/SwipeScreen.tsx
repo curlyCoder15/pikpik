@@ -251,11 +251,12 @@ export function SwipeScreen({
     }
   }, [assets]);
 
-  // Auto-pagination. When the deck has fewer than 20 unseen photos but the
+  // Auto-pagination. When the deck has fewer than 50 unseen items but the
   // library has more batches available, silently fetch the next batch and
-  // append. Keeps the user supplied without ever hitting "all caught up"
-  // prematurely. Uses a ref to call the latest closure so the effect's deps
-  // stay short.
+  // append. Threshold is 50 (not 20) so we always have a comfortable buffer
+  // — videos especially benefit from this because each card is "spent"
+  // slower, and chasing pagination right at the bottom can feel laggy.
+  // Uses a ref to call the latest closure so the effect's deps stay short.
   const loadMoreRef = useRef<() => Promise<void>>(async () => {});
   loadMoreRef.current = async () => {
     if (isPaginating || !hasMore || !endCursor) return;
@@ -317,7 +318,7 @@ export function SwipeScreen({
       !isPaginating &&
       filtersHydrated &&
       hasMore &&
-      assets.length < 20
+      assets.length < 50
     ) {
       loadMoreRef.current();
     }
@@ -753,11 +754,17 @@ export function SwipeScreen({
           <View style={[styles.placeholder, { backgroundColor: t.surface }]}>
             <Ionicons name="leaf-outline" size={48} color={t.success} />
             <Text style={{ color: t.text, marginTop: 16, fontWeight: '600' }}>
-              {totalInAlbum === 0 ? 'Nothing here yet' : 'You did it.'}
+              {totalInAlbum === 0
+                ? 'Nothing here yet'
+                : sizeFilter.type !== 'all'
+                ? 'No matches for this size'
+                : 'You did it.'}
             </Text>
             <Text style={[styles.emptySubtext, { color: t.textMuted }]}>
               {totalInAlbum === 0
                 ? `No ${mediaType !== 'all' ? mediaType + 's' : 'photos'} match these filters. Try a different album or date.`
+                : sizeFilter.type !== 'all'
+                ? `No ${mediaType !== 'all' ? mediaType + 's' : 'photos'} in this view match the size you picked. Try a different range, or download iCloud photos so we can read their size.`
                 : `Every photo in this view is sorted. Pick another album or year to keep going.`}
             </Text>
             <View style={styles.emptyActions}>

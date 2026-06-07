@@ -158,7 +158,16 @@ export const URLS = {
 //             iPhone Storage" feature and how to switch to
 //             "Download and Keep Originals" if they want every video
 //             to play instantly.
+//   paella → ReviewScreen scales to 10K+ delete queues. Was loading
+//            every queued asset's info upfront, even after ramen's
+//            batching (linear in queue size — ~1 minute to render
+//            a 10K queue). Now uses a per-cell ReviewThumbnail that
+//            lazily fetches its own getAssetInfoAsync on mount.
+//            FlatList virtualization (initialNumToRender=24,
+//            windowSize=5, removeClippedSubviews) means only ~30 cells
+//            ever exist at once regardless of queue size — same
+//            render time for 10 items or 10,000.
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'falafel';
+export const BUILD_CODE = 'paella';

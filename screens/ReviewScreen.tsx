@@ -8,7 +8,6 @@ import * as MediaLibrary from 'expo-media-library';
 import { typography, spacing, radius } from '../constants/tokens';
 import { useColors } from '../hooks/useColors';
 import { BackSwipeZone } from '../components/BackSwipeZone';
-import { LoadingPulse } from '../components/LoadingPulse';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const THUMB_SIZE = (SCREEN_WIDTH - spacing.lg * 2 - spacing.xs * 2) / 3;
@@ -21,55 +20,83 @@ interface ReviewScreenProps {
   onClearAll: () => void;
 }
 
-export function ReviewScreen({ 
-  toDeleteIds, 
-  onBack, 
-  onConfirmDelete, 
+/**
+ * Per-cell thumbnail that lazily fetches its own asset info on mount. This is
+ * the crux of the screen's performance: FlatList only renders ~30 cells at a
+ * time (visible + buffer), so only ~30 native getAssetInfoAsync calls fire
+ * at any moment, regardless of queue size. A 10K-item queue renders in
+ * essentially the same time as a 30-item queue.
+ *
+ * Previously the screen called getAssetInfoAsync for every queued ID upfront
+ * (even batched 10 at a time) — that scaled linearly with queue size and
+ * crossed the 1-minute mark for thousands of items.
+ */
+function ReviewThumbnail({
+  id,
+  isSelected,
+  onPress,
+  terracotta,
+  error,
+}: {
+  id: string;
+  isSelected: boolean;
+  onPress: () => void;
+  terracotta: string;
+  error: string;
+}) {
+  const [uri, setUri] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    MediaLibrary.getAssetInfoAsync(id)
+      .then((info) => {
+        if (!cancelled) setUri(info.uri);
+      })
+      .catch(() => {
+        // Asset went away (deleted externally) — leave uri null, the cell
+        // stays as a placeholder. User can still tap to remove from queue.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  return (
+    <TouchableOpacity style={styles.thumb} onPress={onPress} activeOpacity={0.8}>
+      {uri ? (
+        <Image source={{ uri }} style={styles.thumbImage} contentFit="cover" cachePolicy="memory-disk" />
+      ) : (
+        <View style={[styles.thumbImage, styles.thumbPlaceholder]} />
+      )}
+      <View style={[styles.thumbOverlay, isSelected && { backgroundColor: 'rgba(0,0,0,0.5)' }]}>
+        {isSelected && (
+          <View style={[styles.checkCircle, { backgroundColor: terracotta }]}>
+            <Ionicons name="checkmark" size={16} color="#fff" />
+          </View>
+        )}
+      </View>
+      <View style={[styles.trashIcon, { backgroundColor: error }]}>
+        <Ionicons name="trash" size={12} color="#fff" />
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+export function ReviewScreen({
+  toDeleteIds,
+  onBack,
+  onConfirmDelete,
   onRemoveFromDelete,
   onClearAll,
 }: ReviewScreenProps) {
   const t = useColors();
   const insets = useSafeAreaInsets();
-  const [assets, setAssets] = useState<MediaLibrary.Asset[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
-  useEffect(() => {
-    loadAssets();
-  }, [toDeleteIds]);
-
-  const loadAssets = async () => {
-    if (toDeleteIds.length === 0) {
-      setAssets([]);
-      setIsLoading(false);
-      return;
-    }
-
-    setIsLoading(true);
-    try {
-      // Batched fetch — 10 native getAssetInfoAsync calls at a time. A queue
-      // of 100+ photos in pure Promise.all was hitting peak-memory limits on
-      // real devices and looking like a crash. Batching keeps the UI thread
-      // responsive between chunks.
-      const BATCH = 10;
-      const all: MediaLibrary.AssetInfo[] = [];
-      for (let i = 0; i < toDeleteIds.length; i += BATCH) {
-        const chunk = toDeleteIds.slice(i, i + BATCH);
-        const chunkResults = await Promise.all(
-          chunk.map((id) => MediaLibrary.getAssetInfoAsync(id).catch(() => null))
-        );
-        for (const r of chunkResults) if (r) all.push(r);
-      }
-      setAssets(all);
-    } catch (e) {
-      console.log('Error loading assets:', e);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const queueCount = toDeleteIds.length;
 
   const toggleSelect = (id: string) => {
-    setSelectedIds(prev => {
+    setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -79,18 +106,18 @@ export function ReviewScreen({
 
   const handleRestoreSelected = () => {
     if (selectedIds.size === 0) return;
-    
+
     Alert.alert(
       'Restore Photos',
       `Remove ${selectedIds.size} photo${selectedIds.size > 1 ? 's' : ''} from delete queue?`,
       [
         { text: 'Cancel', style: 'cancel' },
-        { 
-          text: 'Restore', 
+        {
+          text: 'Restore',
           onPress: () => {
-            selectedIds.forEach(id => onRemoveFromDelete(id));
+            selectedIds.forEach((id) => onRemoveFromDelete(id));
             setSelectedIds(new Set());
-          }
+          },
         },
       ]
     );
@@ -110,39 +137,11 @@ export function ReviewScreen({
   const handleConfirmDelete = () => {
     Alert.alert(
       'Delete Photos',
-      `Permanently delete ${assets.length} photo${assets.length > 1 ? 's' : ''}? This cannot be undone.`,
+      `Permanently delete ${queueCount} photo${queueCount > 1 ? 's' : ''}? This cannot be undone.`,
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete', style: 'destructive', onPress: onConfirmDelete },
       ]
-    );
-  };
-
-  const renderItem = ({ item }: { item: MediaLibrary.Asset }) => {
-    const isSelected = selectedIds.has(item.id);
-    
-    return (
-      <TouchableOpacity 
-        style={styles.thumb}
-        onPress={() => toggleSelect(item.id)}
-        activeOpacity={0.8}
-      >
-        <Image 
-          source={{ uri: item.uri }} 
-          style={styles.thumbImage} 
-          contentFit="cover"
-        />
-        <View style={[styles.thumbOverlay, isSelected && { backgroundColor: 'rgba(0,0,0,0.5)' }]}>
-          {isSelected && (
-            <View style={[styles.checkCircle, { backgroundColor: t.terracotta }]}>
-              <Ionicons name="checkmark" size={16} color="#fff" />
-            </View>
-          )}
-        </View>
-        <View style={[styles.trashIcon, { backgroundColor: t.error }]}>
-          <Ionicons name="trash" size={12} color="#fff" />
-        </View>
-      </TouchableOpacity>
     );
   };
 
@@ -156,7 +155,7 @@ export function ReviewScreen({
         <View style={styles.headerCenter}>
           <Text style={[styles.headerTitle, { color: t.text }]}>Review Deletes</Text>
           <Text style={[styles.headerSubtitle, { color: t.textMuted }]}>
-            {assets.length} photo{assets.length !== 1 ? 's' : ''} queued
+            {queueCount.toLocaleString()} photo{queueCount !== 1 ? 's' : ''} queued
           </Text>
         </View>
         {selectedIds.size > 0 ? (
@@ -181,11 +180,7 @@ export function ReviewScreen({
       )}
 
       {/* Grid */}
-      {isLoading ? (
-        <View style={styles.emptyState}>
-          <LoadingPulse label="Loading your queue…" />
-        </View>
-      ) : assets.length === 0 ? (
+      {queueCount === 0 ? (
         <View style={styles.emptyState}>
           <Ionicons name="checkmark-circle" size={64} color={t.success} />
           <Text style={[styles.emptyTitle, { color: t.text }]}>Nothing in the queue.</Text>
@@ -195,26 +190,45 @@ export function ReviewScreen({
         </View>
       ) : (
         <FlatList
-          data={assets}
-          keyExtractor={item => item.id}
-          renderItem={renderItem}
+          data={toDeleteIds}
+          keyExtractor={(id) => id}
+          renderItem={({ item: id }) => (
+            <ReviewThumbnail
+              id={id}
+              isSelected={selectedIds.has(id)}
+              onPress={() => toggleSelect(id)}
+              terracotta={t.terracotta}
+              error={t.error}
+            />
+          )}
           numColumns={3}
-          contentContainerStyle={styles.grid}
+          contentContainerStyle={[
+            styles.grid,
+            { backgroundColor: t.bg },
+          ]}
           showsVerticalScrollIndicator={false}
+          // FlatList virtualization tuned for a thumbnail grid. windowSize=5
+          // means we keep ~5 viewports of rendered cells around the current
+          // scroll position; the rest are unmounted. Combined with
+          // removeClippedSubviews keeps memory low even for 10K+ entries.
+          initialNumToRender={24}
+          maxToRenderPerBatch={12}
+          windowSize={5}
+          removeClippedSubviews
         />
       )}
 
       {/* Footer */}
-      {assets.length > 0 && (
+      {queueCount > 0 && (
         <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.md }]}>
-          <TouchableOpacity 
+          <TouchableOpacity
             style={[styles.keepAllButton, { backgroundColor: t.surface }]}
             onPress={handleClearAll}
           >
             <Ionicons name="arrow-undo" size={20} color={t.text} />
             <Text style={[styles.keepAllText, { color: t.text }]}>Keep All</Text>
           </TouchableOpacity>
-          
+
           <TouchableOpacity style={styles.deleteButton} onPress={handleConfirmDelete}>
             <LinearGradient
               colors={[t.error, '#ff6b6b']}
@@ -223,7 +237,7 @@ export function ReviewScreen({
               style={styles.deleteGradient}
             >
               <Ionicons name="trash" size={20} color="#fff" />
-              <Text style={styles.deleteText}>Delete {assets.length}</Text>
+              <Text style={styles.deleteText}>Delete {queueCount.toLocaleString()}</Text>
             </LinearGradient>
           </TouchableOpacity>
         </View>
@@ -249,6 +263,7 @@ const styles = StyleSheet.create({
   grid: { paddingHorizontal: spacing.lg, paddingBottom: 120 },
   thumb: { width: THUMB_SIZE, height: THUMB_SIZE, marginRight: spacing.xs, marginBottom: spacing.xs, borderRadius: radius.md, overflow: 'hidden' },
   thumbImage: { width: '100%', height: '100%' },
+  thumbPlaceholder: { backgroundColor: 'rgba(0,0,0,0.06)' },
   thumbOverlay: { ...StyleSheet.absoluteFillObject, justifyContent: 'center', alignItems: 'center' },
   checkCircle: { width: 28, height: 28, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
   trashIcon: { position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 11, justifyContent: 'center', alignItems: 'center' },

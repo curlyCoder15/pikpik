@@ -156,7 +156,7 @@ function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) 
         source={{ uri: asset.uri }}
         style={StyleSheet.absoluteFill}
         contentFit="cover"
-        cachePolicy="memory-disk"
+        cachePolicy="memory"
       />
       {localUri ? (
         <VideoPlayerView uri={localUri} style={StyleSheet.absoluteFill} />
@@ -914,7 +914,7 @@ export function SwipeScreen({
                   source={{ uri: next.uri }}
                   style={styles.image}
                   contentFit="cover"
-                  cachePolicy="memory-disk"
+                  cachePolicy="memory"
                   priority="low"
                   recyclingKey={next.id}
                 />
@@ -926,7 +926,7 @@ export function SwipeScreen({
                   source={{ uri: afterNext.uri }}
                   style={styles.image}
                   contentFit="cover"
-                  cachePolicy="memory-disk"
+                  cachePolicy="memory"
                   priority="low"
                   recyclingKey={afterNext.id}
                 />
@@ -938,7 +938,7 @@ export function SwipeScreen({
               {isVideo ? (
                 <VideoCard key={current.id} asset={current} style={styles.video} />
               ) : (
-                <Image source={{ uri: current.uri }} style={styles.image} contentFit="cover" cachePolicy="memory-disk" />
+                <Image source={{ uri: current.uri }} style={styles.image} contentFit="cover" cachePolicy="memory" />
               )}
               
               <View style={styles.photoInfo}>

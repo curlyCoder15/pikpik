@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as MediaLibrary from 'expo-media-library';
 import * as FileSystem from 'expo-file-system/legacy';
+import { Image } from 'expo-image';
 import { CONFIG } from './constants/config';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import * as db from './database/db';
@@ -246,6 +247,17 @@ function AppContent() {
     await db.eraseAllData();
     // Wipe every AsyncStorage key we own
     await AsyncStorage.multiRemove(Object.values(STORAGE_KEYS));
+    // Nuke expo-image's on-disk + in-memory cache. Before arepa we used
+    // cachePolicy="memory-disk" which meant a 10K-photo review session left
+    // many gigabytes of thumbnails on disk. "Erase All Data" promises a
+    // fresh-install experience; without this the user would reset onboarding
+    // but still see the legacy disk footprint.
+    try {
+      await Image.clearDiskCache();
+      await Image.clearMemoryCache();
+    } catch {
+      // Cache clear is best-effort — never block the reset on it.
+    }
     // Reset RC's anonymous user ID so testing as "a new user" actually works
     // (otherwise the device's RC user persists across sandbox account changes,
     // and the next launch reports the old Pro entitlement). Pro purchases

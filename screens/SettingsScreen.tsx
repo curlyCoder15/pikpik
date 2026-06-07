@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Switch, Alert, Linking } from 'react-native';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Updates from 'expo-updates';
@@ -138,6 +139,38 @@ export function SettingsScreen({
 
   const handleManageSubscription = () => {
     Linking.openURL('https://apps.apple.com/account/subscriptions');
+  };
+
+  // Clear expo-image's on-disk + in-memory cache. Two-tap confirmation since
+  // this can be a multi-GB operation on the user's "Documents and Data"
+  // figure in iOS Settings. The cache silently regrows as the user keeps
+  // swiping, but old / no-longer-relevant entries (every photo they've
+  // already seen) are gone — which is the whole point. From arepa onwards
+  // we set cachePolicy="memory" so this shouldn't accumulate the same way
+  // again, but the button stays as the user-controlled escape hatch.
+  const handleClearImageCache = () => {
+    Alert.alert(
+      'Clear Image Cache',
+      "This frees up space taken by Pikpik's cached photo thumbnails. Your photos are NOT affected. The cache will rebuild automatically as you swipe.",
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Clear',
+          onPress: async () => {
+            try {
+              await Image.clearDiskCache();
+              await Image.clearMemoryCache();
+              Alert.alert(
+                'Cache cleared',
+                'You can check the new size in iOS Settings → General → iPhone Storage → Pikpik.'
+              );
+            } catch (e: any) {
+              Alert.alert('Could not clear cache', e?.message ?? 'Unknown error');
+            }
+          },
+        },
+      ]
+    );
   };
 
   const handleCheckForUpdates = async () => {
@@ -331,6 +364,28 @@ export function SettingsScreen({
           </TouchableOpacity>
         </View>
 
+        {/* Storage Section. Pikpik decodes ~1 photo per swipe and historically
+            kept those decoded thumbnails on disk forever (expo-image's default
+            memory-disk policy). For users who've reviewed 10K+ photos that
+            blew past 10GB of "Documents and Data". From arepa onward we cache
+            in memory only, but a manual Clear button is the lever for anyone
+            still carrying a fat legacy cache. */}
+        <Text style={[styles.sectionTitle, { color: t.textMuted }]}>STORAGE</Text>
+        <View style={[styles.card, { backgroundColor: t.surface }]}>
+          <TouchableOpacity style={styles.linkRow} onPress={handleClearImageCache}>
+            <View style={styles.settingInfo}>
+              <Ionicons name="trash-bin-outline" size={22} color={t.text} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.settingLabel, { color: t.text }]}>Clear Image Cache</Text>
+                <Text style={[styles.storageSubLabel, { color: t.textMuted }]}>
+                  Frees up disk space. Your photos are not affected.
+                </Text>
+              </View>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={t.textMuted} />
+          </TouchableOpacity>
+        </View>
+
         {/* Support Section */}
         <Text style={[styles.sectionTitle, { color: t.textMuted }]}>SUPPORT</Text>
         <View style={[styles.card, { backgroundColor: t.surface }]}>
@@ -413,6 +468,7 @@ const styles = StyleSheet.create({
   settingInfo: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   settingLabel: { ...typography.body, fontWeight: '500' },
   linkRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: spacing.md },
+  storageSubLabel: { ...typography.caption, marginTop: 2 },
   statRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: spacing.md },
   statLabel: { ...typography.body },
   statValue: { ...typography.titleMd, fontWeight: '700' },

@@ -64,7 +64,7 @@ function ReviewThumbnail({
   return (
     <TouchableOpacity style={styles.thumb} onPress={onPress} activeOpacity={0.8}>
       {uri ? (
-        <Image source={{ uri }} style={styles.thumbImage} contentFit="cover" cachePolicy="memory-disk" />
+        <Image source={{ uri }} style={styles.thumbImage} contentFit="cover" cachePolicy="memory" />
       ) : (
         <View style={[styles.thumbImage, styles.thumbPlaceholder]} />
       )}

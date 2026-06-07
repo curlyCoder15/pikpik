@@ -180,7 +180,26 @@ export const URLS = {
 //            User confirms iOS prompt after a few seconds of reading,
 //            estimate has long since resolved, the "Storage freed"
 //            stat is credited within ~30% of actual. Speed wins.
+//   arepa  → stop "Documents and Data" from ballooning to 10+ GB.
+//            Root cause: every Image in SwipeScreen + ReviewScreen
+//            was rendered with cachePolicy="memory-disk", so
+//            expo-image kept a decoded copy of every photo the user
+//            ever swiped past in its on-disk cache forever. For a
+//            user who's reviewed 10K+ photos that meant the cache
+//            literally held a thumbnail for every photo in their
+//            library. Three changes:
+//            (1) Flip all 5 Image instances to cachePolicy="memory"
+//                so the cache lives in RAM only — iOS auto-evicts
+//                under memory pressure, nothing accumulates on disk.
+//            (2) New "Storage → Clear Image Cache" row in Settings
+//                wired to expo-image's clearDiskCache + clearMemoryCache.
+//                This is what users on pre-arepa builds need to reclaim
+//                the gigabytes already on disk.
+//            (3) handleEraseAllData also clears the image cache, so
+//                "Erase All Data" actually leaves the device looking
+//                like a fresh install on disk too — not just on
+//                screen.
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'jollof';
+export const BUILD_CODE = 'arepa';

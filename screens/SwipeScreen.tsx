@@ -42,10 +42,70 @@ const FILTERS_STORAGE_KEY = '@pikpik/swipe_filters';
 // lets the UI breathe between batches.
 const FILE_INFO_BATCH_SIZE = 10;
 
+// baklava: cap on how many photos we'll scan when a size filter is active
+// before declaring "no more matches in this view." For sparse-match
+// libraries (e.g., user wants >100MB and most photos are tiny) this stops
+// the deck from spinning forever as we paginate through the whole library.
+const SIZE_SCAN_BUDGET = 5000;
+
+/**
+ * baklava: streaming size-filter scanner.
+ *
+ * Replaces the old batch-and-block batchFetchSizes for the size-filter
+ * case. Walks `assets` in chunks of FILE_INFO_BATCH_SIZE, awaits each
+ * chunk's getAssetInfoAsync + getInfoAsync calls, and calls `onMatch`
+ * synchronously for each asset that passes the size filter. Calls
+ * `onProgressTick` after every chunk with the deltas so the caller can
+ * update a progress indicator in real time.
+ *
+ * `isCancelled()` is checked between chunks (and between batches inside
+ * a chunk) so the caller can abort cleanly when filters change or the
+ * scan budget runs out.
+ */
+async function streamScanSizes(
+  assets: MediaLibrary.Asset[],
+  sizeFilter: SizeFilter,
+  onMatch: (match: MediaLibrary.Asset & { fileSize: number }) => void,
+  onProgressTick: (delta: { checkedDelta: number; matchedDelta: number }) => void,
+  isCancelled: () => boolean,
+): Promise<void> {
+  for (let i = 0; i < assets.length; i += FILE_INFO_BATCH_SIZE) {
+    if (isCancelled()) return;
+    const batch = assets.slice(i, i + FILE_INFO_BATCH_SIZE);
+    const enriched = await Promise.all(
+      batch.map(async (asset) => {
+        try {
+          const info = await MediaLibrary.getAssetInfoAsync(asset);
+          const localUri = info.localUri ?? asset.uri;
+          const fileInfo = await FileSystem.getInfoAsync(localUri);
+          return {
+            asset,
+            fileSize: fileInfo.exists ? fileInfo.size : undefined,
+          };
+        } catch {
+          return { asset, fileSize: undefined };
+        }
+      })
+    );
+    if (isCancelled()) return;
+
+    let matchedDelta = 0;
+    const checkedDelta = enriched.length;
+    for (const { asset, fileSize } of enriched) {
+      if (fileSize == null) continue;
+      if (sizeFilter.minBytes && fileSize < sizeFilter.minBytes) continue;
+      if (sizeFilter.maxBytes && fileSize > sizeFilter.maxBytes) continue;
+      onMatch({ ...asset, fileSize });
+      matchedDelta++;
+    }
+    onProgressTick({ checkedDelta, matchedDelta });
+  }
+}
+
 /**
  * Fetches per-asset file size info in chunks of FILE_INFO_BATCH_SIZE rather
  * than firing all native calls at once. Returns assets enriched with
- * fileSize where available.
+ * fileSize where available. Used by the non-filter size paths.
  */
 async function batchFetchSizes<T extends MediaLibrary.Asset>(
   assets: T[]
@@ -387,6 +447,25 @@ export function SwipeScreen({
   const [endCursor, setEndCursor] = useState<string | undefined>(undefined);
   const [hasMore, setHasMore] = useState(false);
   const [isPaginating, setIsPaginating] = useState(false);
+
+  // baklava: size-filter scan progress. Null when no size filter is
+  // active. When set, the UI displays "Checked X · Found Y" so the user
+  // sees real progress while we're streaming through their library
+  // looking for matches. `complete` flips true when we've either
+  // exhausted available pages OR hit SIZE_SCAN_BUDGET — that's the
+  // signal for the auto-pagination effect to stop firing and for the
+  // empty state to switch from "still scanning" copy to "no matches"
+  // copy.
+  const [scanProgress, setScanProgress] = useState<{
+    checked: number;
+    matched: number;
+    complete: boolean;
+  } | null>(null);
+
+  // baklava: bumped on every loadPhotos so in-flight scans (which can
+  // take many seconds) abort instead of writing stale results into
+  // state after the user has changed filters.
+  const scanGenerationRef = useRef(0);
   
   // Reanimated shared values — written from the UI thread by the gesture
   // worklet, read by the animated style worklets. No JS bridge crossings
@@ -465,7 +544,15 @@ export function SwipeScreen({
   const loadMoreRef = useRef<() => Promise<void>>(async () => {});
   loadMoreRef.current = async () => {
     if (isPaginating || !hasMore || !endCursor) return;
+    // baklava: if the size scan has already hit its budget or run out
+    // of pages, don't paginate further — the empty state will tell the
+    // user we're done looking.
+    if (sizeFilter.type !== 'all' && scanProgress?.complete) return;
+
     setIsPaginating(true);
+    const myGen = scanGenerationRef.current;
+    const isCancelled = () => scanGenerationRef.current !== myGen;
+
     try {
       const dateRange = getDateRange(dateFilter);
 
@@ -491,29 +578,58 @@ export function SwipeScreen({
       }
 
       const result = await MediaLibrary.getAssetsAsync(queryOptions);
+      if (isCancelled()) return;
       setEndCursor(result.endCursor);
       setHasMore(result.hasNextPage);
 
-      let newUnseen = result.assets.filter(
+      const newUnseen = result.assets.filter(
         (a) => !seenIds.has(a.id) && !toDeleteIds.includes(a.id)
       );
 
-      // Apply size filter to the new batch if active
       if (sizeFilter.type !== 'all') {
-        const assetsWithInfo = await batchFetchSizes(newUnseen);
-        newUnseen = assetsWithInfo.filter((a) => {
-          if (!a.fileSize) return false;
-          if (sizeFilter.minBytes && a.fileSize < sizeFilter.minBytes) return false;
-          if (sizeFilter.maxBytes && a.fileSize > sizeFilter.maxBytes) return false;
-          return true;
-        });
-      }
+        // baklava: stream matches into the deck as we find them. Track
+        // a running budget so we can stop both the inner loop AND
+        // future paginations when we've checked enough photos.
+        const startingChecked = scanProgress?.checked ?? 0;
+        let totalCheckedSoFar = startingChecked;
+        let budgetHit = false;
 
-      setAssets((prev) => [...prev, ...(newUnseen as AssetWithInfo[])]);
+        await streamScanSizes(
+          newUnseen,
+          sizeFilter,
+          (match) => {
+            if (isCancelled()) return;
+            setAssets((prev) => [...prev, match as AssetWithInfo]);
+          },
+          ({ checkedDelta, matchedDelta }) => {
+            if (isCancelled()) return;
+            totalCheckedSoFar += checkedDelta;
+            if (totalCheckedSoFar >= SIZE_SCAN_BUDGET) budgetHit = true;
+            setScanProgress((prev) => prev ? {
+              checked: prev.checked + checkedDelta,
+              matched: prev.matched + matchedDelta,
+              complete: false,
+            } : null);
+          },
+          () => isCancelled() || budgetHit,
+        );
+
+        if (isCancelled()) return;
+
+        // Mark complete if we've either exhausted available pages or
+        // burned through the scan budget. Either way, auto-pagination
+        // will stop firing and the empty state will switch copy.
+        if (!result.hasNextPage || budgetHit) {
+          setScanProgress((prev) => prev ? { ...prev, complete: true } : null);
+          if (budgetHit) setHasMore(false);
+        }
+      } else {
+        setAssets((prev) => [...prev, ...(newUnseen as AssetWithInfo[])]);
+      }
     } catch (e) {
       console.log('Pagination error:', e);
     } finally {
-      setIsPaginating(false);
+      if (!isCancelled()) setIsPaginating(false);
     }
   };
 
@@ -523,11 +639,14 @@ export function SwipeScreen({
       !isPaginating &&
       filtersHydrated &&
       hasMore &&
-      assets.length < 50
+      assets.length < 50 &&
+      // baklava: don't auto-paginate further once the size-filter scan
+      // has declared itself complete (budget hit or no more pages).
+      !scanProgress?.complete
     ) {
       loadMoreRef.current();
     }
-  }, [assets.length, hasMore, isLoading, isPaginating, filtersHydrated]);
+  }, [assets.length, hasMore, isLoading, isPaginating, filtersHydrated, scanProgress?.complete]);
 
   // Lazy fetch of the current card's file size for the size badge. Runs only
   // when current changes to a photo we haven't sized yet. Replaces the old
@@ -571,10 +690,21 @@ export function SwipeScreen({
   };
 
   const loadPhotos = async () => {
+    // baklava: bump the generation so any earlier in-flight scan from
+    // a previous filter state aborts on its next isCancelled() check
+    // instead of writing stale matches into our deck.
+    scanGenerationRef.current++;
+    const myGen = scanGenerationRef.current;
+    const isCancelled = () => scanGenerationRef.current !== myGen;
+
     setIsLoading(true);
+    // Reset scan progress to "scanning" if size filter is active;
+    // otherwise null (no scan-progress UI).
+    setScanProgress(sizeFilter.type !== 'all' ? { checked: 0, matched: 0, complete: false } : null);
+
     try {
       const dateRange = getDateRange(dateFilter);
-      
+
       // Determine media type
       let mediaTypeFilter: MediaLibrary.MediaTypeValue | MediaLibrary.MediaTypeValue[];
       if (mediaType === 'photo') {
@@ -584,7 +714,7 @@ export function SwipeScreen({
       } else {
         mediaTypeFilter = [MediaLibrary.MediaType.photo, MediaLibrary.MediaType.video];
       }
-      
+
       const queryOptions: MediaLibrary.AssetsOptions = {
         first: 500,
         album: selectedAlbum ?? undefined,
@@ -594,13 +724,14 @@ export function SwipeScreen({
         // so "Newest" showed oldest first and vice versa.
         sortBy: [[MediaLibrary.SortBy.creationTime, sortOrder === 'oldest']],
       };
-      
+
       if (dateRange) {
         queryOptions.createdAfter = dateRange.start;
         queryOptions.createdBefore = dateRange.end;
       }
-      
+
       const result = await MediaLibrary.getAssetsAsync(queryOptions);
+      if (isCancelled()) return;
       setTotalInAlbum(result.totalCount);
       // Remember the cursor + whether more batches exist, so the auto-load
       // effect below can fetch beyond the first 500 when the deck runs low.
@@ -614,33 +745,61 @@ export function SwipeScreen({
       } else {
         seen = await db.getSeenPhotoIds(selectedAlbum?.id);
       }
+      if (isCancelled()) return;
       setSeenIds(seen);
-      
+
       // Filter out seen photos and photos in delete queue
-      let unseen = result.assets.filter(a => 
+      const unseen = result.assets.filter(a =>
         !seen.has(a.id) && !toDeleteIds.includes(a.id)
       );
-      
-      // Get file sizes for size filtering — batched to avoid blasting the
-      // native bridge with 500 parallel calls on a real device.
+
       if (sizeFilter.type !== 'all') {
-        const assetsWithInfo = await batchFetchSizes(unseen);
-        unseen = assetsWithInfo.filter(a => {
-          if (!a.fileSize) return false;
-          if (sizeFilter.minBytes && a.fileSize < sizeFilter.minBytes) return false;
-          if (sizeFilter.maxBytes && a.fileSize > sizeFilter.maxBytes) return false;
-          return true;
-        });
+        // baklava: streaming scan. Clear the deck first (we're switching
+        // into a new filter view) and then append matches as we find
+        // them. Updates scanProgress on every batch so the empty state
+        // can show "Checked X · Found Y" in real time.
+        setAssets([]);
+
+        let totalCheckedSoFar = 0;
+        let budgetHit = false;
+
+        await streamScanSizes(
+          unseen,
+          sizeFilter,
+          (match) => {
+            if (isCancelled()) return;
+            setAssets((prev) => [...prev, match as AssetWithInfo]);
+          },
+          ({ checkedDelta, matchedDelta }) => {
+            if (isCancelled()) return;
+            totalCheckedSoFar += checkedDelta;
+            if (totalCheckedSoFar >= SIZE_SCAN_BUDGET) budgetHit = true;
+            setScanProgress((prev) => prev ? {
+              checked: prev.checked + checkedDelta,
+              matched: prev.matched + matchedDelta,
+              complete: false,
+            } : null);
+          },
+          () => isCancelled() || budgetHit,
+        );
+
+        if (isCancelled()) return;
+
+        // Mark complete if we've exhausted pages or hit the budget.
+        // Auto-pagination is gated on !scanProgress.complete so this
+        // is what tells it to stop chasing more pages.
+        if (!result.hasNextPage || budgetHit) {
+          setScanProgress((prev) => prev ? { ...prev, complete: true } : null);
+          if (budgetHit) setHasMore(false);
+        }
       } else {
-        // sizeFilter is 'all' — do NOT bulk pre-fetch file sizes. The previous
-        // version fetched info for the first 10 assets here, which added
-        // hundreds of ms to every loadPhotos call. The current card's size is
-        // now fetched lazily in a useEffect below when it becomes visible.
+        // sizeFilter is 'all' — no per-asset size fetch needed up front.
+        // The current card's size is fetched lazily in a useEffect below
+        // when it becomes visible.
+        setAssets(unseen);
       }
-      
-      setAssets(unseen);
     } catch (e) { console.log('Error loading photos:', e); }
-    finally { setIsLoading(false); }
+    finally { if (!isCancelled()) setIsLoading(false); }
   };
 
   const triggerHaptic = (type: 'delete' | 'keep' | 'fave') => {
@@ -950,7 +1109,13 @@ export function SwipeScreen({
       <View style={styles.cardContainer}>
         {isLoading ? (
           <View style={[styles.placeholder, { backgroundColor: t.surface }]}>
-            <LoadingPulse label="Pulling up your photos…" />
+            <LoadingPulse
+              label={
+                sizeFilter.type !== 'all'
+                  ? 'Scanning your library for matches…'
+                  : 'Pulling up your photos…'
+              }
+            />
           </View>
         ) : !hasPermission ? (
           <View style={[styles.placeholder, { backgroundColor: t.surface }]}>
@@ -963,7 +1128,27 @@ export function SwipeScreen({
             </Text>
           </View>
         ) : !current ? (
-          (isPaginating || hasMore) ? (
+          // baklava: empty deck has THREE flavors depending on what's
+          // going on:
+          //   1. Size scan is still running (not complete) AND we have
+          //      pages left or are currently paginating → "Scanning…
+          //      checked X · found Y so far"
+          //   2. Pagination is running (no size filter) → original
+          //      "Loading more photos…" pulse
+          //   3. Truly done → the existing "No matches" / "You did it"
+          //      copy with album+date shortcuts.
+          (sizeFilter.type !== 'all' && scanProgress && !scanProgress.complete) ? (
+            <View style={[styles.placeholder, { backgroundColor: t.surface }]}>
+              <LoadingPulse label="Scanning your library…" />
+              <Text style={[styles.emptySubtext, { color: t.textMuted, marginTop: 16 }]}>
+                Checked {scanProgress.checked.toLocaleString()} photo{scanProgress.checked === 1 ? '' : 's'} ·
+                {' '}found {scanProgress.matched.toLocaleString()} match{scanProgress.matched === 1 ? '' : 'es'} so far.
+              </Text>
+              <Text style={[styles.emptySubtext, { color: t.textMuted, marginTop: 4 }]}>
+                We'll stop after {SIZE_SCAN_BUDGET.toLocaleString()} photos if no matches turn up.
+              </Text>
+            </View>
+          ) : (isPaginating || hasMore) && sizeFilter.type === 'all' ? (
             <View style={[styles.placeholder, { backgroundColor: t.surface }]}>
               <LoadingPulse label="Loading more photos…" />
             </View>
@@ -974,14 +1159,16 @@ export function SwipeScreen({
               {totalInAlbum === 0
                 ? 'Nothing here yet'
                 : sizeFilter.type !== 'all'
-                ? 'No matches for this size'
+                ? 'No more matches'
                 : 'You did it.'}
             </Text>
             <Text style={[styles.emptySubtext, { color: t.textMuted }]}>
               {totalInAlbum === 0
                 ? `No ${mediaType !== 'all' ? mediaType + 's' : 'photos'} match these filters. Try a different album or date.`
                 : sizeFilter.type !== 'all'
-                ? `No ${mediaType !== 'all' ? mediaType + 's' : 'photos'} in this view match the size you picked. Try a different range, or download iCloud photos so we can read their size.`
+                ? scanProgress
+                  ? `Scanned ${scanProgress.checked.toLocaleString()} photo${scanProgress.checked === 1 ? '' : 's'}, found ${scanProgress.matched.toLocaleString()} match${scanProgress.matched === 1 ? '' : 'es'}. Try a smaller size range, or filter by album / date to narrow the search.`
+                  : `No ${mediaType !== 'all' ? mediaType + 's' : 'photos'} in this view match the size you picked. Try a different range, or download iCloud photos so we can read their size.`
                 : `Every photo in this view is sorted. Pick another album or year to keep going.`}
             </Text>
             <View style={styles.emptyActions}>

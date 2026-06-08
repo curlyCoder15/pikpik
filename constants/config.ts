@@ -315,7 +315,37 @@ export const URLS = {
 //            Backup timeout bumped to 30s so iCloud-only videos
 //            have time to download via the player itself before
 //            we declare failure.
+//   baklava → size filter spun forever for sparse-match libraries.
+//             Root cause: loadPhotos did batchFetchSizes over all
+//             500 photos in a batch BEFORE filtering and rendering.
+//             For a user whose library has matches at 1-in-1000
+//             rate, every page fetched 50+ seconds of size lookups,
+//             yielded zero matches, deck stayed empty, auto-
+//             pagination fired, another 50 seconds of zero matches,
+//             etc. — 1–3 minute spinner with no signal.
+//             Three changes:
+//             (1) Streaming. New streamScanSizes helper fetches
+//                 sizes in batches of 10 and calls onMatch(asset)
+//                 inline as each match is found. First match appears
+//                 in ~1s, not 50s. Deck builds up while we keep
+//                 scanning.
+//             (2) Live scan progress. New scanProgress state
+//                 ({ checked, matched, complete }) updates after
+//                 every batch. While the deck is empty and we're
+//                 still scanning, the empty state shows "Checked
+//                 X photos · found Y matches so far" so users see
+//                 real progress.
+//             (3) Budget cap. SIZE_SCAN_BUDGET = 5000. Auto-
+//                 pagination stops once we've scanned 5000 photos.
+//                 Empty state switches to "Scanned 5000 photos,
+//                 found N matches. Try a smaller size range or
+//                 filter by album / date." Better to fail honestly
+//                 than spin forever.
+//             Also fixes a stale-data race: scanGenerationRef bumps
+//             on every loadPhotos so an in-flight scan whose filters
+//             have since changed aborts on its next isCancelled
+//             check instead of writing into the new state.
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'injera';
+export const BUILD_CODE = 'baklava';

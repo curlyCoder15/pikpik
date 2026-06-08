@@ -108,75 +108,86 @@ interface SwipeScreenProps {
 // mounted once a real URI exists, so its useVideoPlayer call gets the real
 // URI on first render.
 //
-// dosa: the fetch is now a polling loop, not a one-shot. iOS frequently
-// returns `localUri: null` on the first getAssetInfoAsync call for an
-// iCloud-evicted video — the download is queued in the background but
-// hasn't finished yet, so the file simply isn't on disk YET. Re-asking a
-// few seconds later picks it up the moment iOS finishes the download.
-// Up to MAX_FETCH_ATTEMPTS tries spaced FETCH_POLL_INTERVAL_MS apart
-// (~30s total), then we surface "Preview only" so the user isn't waiting
-// forever on a video that genuinely won't arrive. Tapping that card
-// restarts the poll loop in case it was just a network blip.
+// pierogi: previous "polling" architecture (dosa) was structurally broken.
+// I'd assumed getAssetInfoAsync({ shouldDownloadFromNetwork: true })
+// returned immediately with localUri:null when iCloud wasn't done, and
+// expected my setTimeout-spaced retries to pick up the file later. But
+// the iOS native code (PHImageManager.requestAVAsset with
+// isNetworkAccessAllowed: true) BLOCKS until the download completes or
+// fails — for an old iCloud video that's 1–3 minutes. While the await
+// was sitting on the first attempt, my setTimeout never fired, so the
+// "30-second polling budget" was fiction — we were stuck on the first
+// call the whole time. No retries. No fall-through to the preview-only
+// card. No retry pill.
 //
-// dosa also wires up a player-error listener (see VideoPlayerView). If
-// the file IS on disk but AVFoundation can't decode it (rare codec
-// issues, partial downloads), the player fires statusChange with
-// status='error' and we fall through to the same preview-only card with
-// retry copy.
-const MAX_FETCH_ATTEMPTS = 12;        // ~30s budget at 2.5s spacing
-const FETCH_POLL_INTERVAL_MS = 2500;
+// New architecture:
+//   • Fire one fetch. Let iOS do its thing — no retries, no polling.
+//   • An independent INTERVAL ticks an elapsed-seconds counter so the UI
+//     shows progress even while the native call is blocked.
+//   • An independent TIMEOUT at GIVE_UP_MS flips the UI to "Preview only"
+//     so the user isn't stuck on a spinner forever. The fetch keeps
+//     running in the background — if it eventually succeeds, we still
+//     swap to the player.
+//   • The retry pill is visible from second 1 (in BOTH loading and
+//     preview-only states). Tapping it bumps a nonce, which re-triggers
+//     the effect with a fresh fetch.
+const GIVE_UP_MS = 60_000;     // After this, switch UI to preview-only,
+                               // but keep the in-flight fetch alive.
 
 function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) {
   const [localUri, setLocalUri] = useState<string | null>(null);
-  const [isFetching, setIsFetching] = useState(true);
+  // `gaveUp` flips at GIVE_UP_MS regardless of fetch state. UI uses this
+  // to switch from "Loading from iCloud" to "Preview only" copy.
+  const [gaveUp, setGaveUp] = useState(false);
+  // Wall-clock seconds since the fetch started. Drives the "12s"
+  // indicator on the loading card.
+  const [elapsed, setElapsed] = useState(0);
   // Bumped by the tap-to-retry handler to re-trigger the fetch effect
   // without unmounting the whole card.
   const [retryNonce, setRetryNonce] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    let pollTimer: ReturnType<typeof setTimeout> | null = null;
-    let attempt = 0;
-
-    setIsFetching(true);
     setLocalUri(null);
+    setGaveUp(false);
+    setElapsed(0);
 
-    const tryFetch = async () => {
-      attempt += 1;
-      try {
-        // Explicit shouldDownloadFromNetwork: true forces iOS to pull the
-        // file from iCloud if it's not already on disk. For users with
-        // "Optimize iPhone Storage" enabled (the iOS default), most older
-        // videos live in iCloud, not on the device, so this is the only
-        // way to play them.
-        const info = await MediaLibrary.getAssetInfoAsync(asset, {
-          shouldDownloadFromNetwork: true,
-        });
+    const startedAt = Date.now();
+
+    // Elapsed-seconds ticker. Runs independently of the fetch so the UI
+    // updates even while the native call is blocked on iCloud.
+    const tickTimer = setInterval(() => {
+      if (cancelled) return;
+      setElapsed(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1000);
+
+    // Independent give-up timer. After GIVE_UP_MS, the UI flips to the
+    // preview-only state — but the fetch promise is NOT cancelled. If
+    // iOS eventually resolves with a localUri (large videos on slow
+    // wifi can take 2–3 minutes), we still swap to the player.
+    const giveUpTimer = setTimeout(() => {
+      if (!cancelled) setGaveUp(true);
+    }, GIVE_UP_MS);
+
+    // Single fetch. shouldDownloadFromNetwork: true makes iOS pull the
+    // video from iCloud if it's not already on disk. This call blocks
+    // (in native land) until iCloud either delivers or fails.
+    MediaLibrary.getAssetInfoAsync(asset, { shouldDownloadFromNetwork: true })
+      .then((info) => {
         if (cancelled) return;
         if (info.localUri) {
           setLocalUri(info.localUri);
-          setIsFetching(false);
-          return;
         }
-      } catch {
-        // Swallow — we'll retry if budget remains, or surface preview-only
-        // when the budget runs out.
-      }
-      if (cancelled) return;
-      if (attempt >= MAX_FETCH_ATTEMPTS) {
-        // Out of retries → preview-only card. The tap handler can restart
-        // the loop if the user thinks the network is in better shape now.
-        setIsFetching(false);
-        return;
-      }
-      pollTimer = setTimeout(tryFetch, FETCH_POLL_INTERVAL_MS);
-    };
-
-    tryFetch();
+      })
+      .catch(() => {
+        // Swallow — UI is already showing loading or preview-only
+        // based on the timers above. Retry button covers recovery.
+      });
 
     return () => {
       cancelled = true;
-      if (pollTimer) clearTimeout(pollTimer);
+      clearInterval(tickTimer);
+      clearTimeout(giveUpTimer);
     };
   }, [asset.id, retryNonce]);
 
@@ -184,11 +195,12 @@ function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) 
     setRetryNonce((n) => n + 1);
   }, []);
 
-  // Show the player whenever we have a localUri. If decode fails for a
-  // genuinely broken file (rare), the player area will simply be blank
-  // and the user can swipe past — no false alarm overlay. While we're
-  // still polling iCloud, show the loading card; if 30s elapses with no
-  // file, show the "Preview only" retry card.
+  // Render priorities:
+  //   1. If localUri exists → show the video player. (Works even after
+  //      give-up, because the background fetch might land late.)
+  //   2. Else if NOT gave up yet → loading card with elapsed counter
+  //      + retry pill + "you can swipe past" hint.
+  //   3. Else → preview-only card with bigger explanation + retry pill.
   return (
     <View style={style}>
       <Image
@@ -199,31 +211,48 @@ function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) 
       />
       {localUri ? (
         <VideoPlayerView uri={localUri} style={StyleSheet.absoluteFill} />
-      ) : isFetching ? (
+      ) : !gaveUp ? (
         <View style={videoOverlayStyles.centerOverlay}>
           <View style={videoOverlayStyles.centerCard}>
             <ActivityIndicator size="small" color="#fff" />
-            <Text style={videoOverlayStyles.centerText}>Loading from iCloud…</Text>
+            <View style={videoOverlayStyles.iCloudRow}>
+              <Ionicons name="cloud-outline" size={14} color="#fff" />
+              <Text style={videoOverlayStyles.centerText}>
+                From iCloud · {elapsed}s
+              </Text>
+            </View>
+            <Text style={videoOverlayStyles.centerSubtleText}>
+              Swipe past anytime — iCloud keeps downloading in the background.
+            </Text>
+            <TouchableOpacity
+              onPress={handleRetry}
+              style={videoOverlayStyles.retryPill}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="refresh" size={12} color="#fff" />
+              <Text style={videoOverlayStyles.retryPillText}>Retry</Text>
+            </TouchableOpacity>
           </View>
         </View>
       ) : (
-        <TouchableOpacity
-          style={videoOverlayStyles.centerOverlay}
-          onPress={handleRetry}
-          activeOpacity={0.85}
-        >
+        <View style={videoOverlayStyles.centerOverlay}>
           <View style={videoOverlayStyles.centerCard}>
             <Ionicons name="cloud-outline" size={28} color="#fff" />
             <Text style={videoOverlayStyles.centerTitle}>Preview only</Text>
             <Text style={videoOverlayStyles.centerText}>
-              Original lives in iCloud. Tap to retry, or connect to wifi.
+              Still pulling from iCloud — connect to wifi or tap Retry.
+              We'll keep trying in the background.
             </Text>
-            <View style={videoOverlayStyles.retryPill}>
+            <TouchableOpacity
+              onPress={handleRetry}
+              style={videoOverlayStyles.retryPill}
+              activeOpacity={0.7}
+            >
               <Ionicons name="refresh" size={12} color="#fff" />
               <Text style={videoOverlayStyles.retryPillText}>Retry</Text>
-            </View>
+            </TouchableOpacity>
           </View>
-        </TouchableOpacity>
+        </View>
       )}
     </View>
   );
@@ -258,6 +287,23 @@ const videoOverlayStyles = StyleSheet.create({
     textAlign: 'center',
     opacity: 0.9,
     lineHeight: 17,
+  },
+  // pierogi: row with the cloud icon next to the elapsed counter.
+  iCloudRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  // pierogi: smaller, dimmer hint text under the spinner so users know
+  // they're not stuck — swiping past is fine.
+  centerSubtleText: {
+    color: '#fff',
+    fontSize: 11,
+    textAlign: 'center',
+    opacity: 0.6,
+    lineHeight: 15,
+    marginTop: 2,
+    maxWidth: 220,
   },
   // dosa: tap-to-retry affordance on the preview-only / player-error
   // overlay. Without this pill the card looks tappable only to people

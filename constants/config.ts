@@ -233,7 +233,35 @@ export const URLS = {
 //            of the still poster — honest about the state instead of
 //            falsely claiming everything failed. dosa changes #1
 //            (polling) and #3 (tap-to-retry) are unchanged.
+//   pierogi → dosa's polling was structurally broken. I'd assumed
+//             getAssetInfoAsync({ shouldDownloadFromNetwork: true })
+//             returned immediately with localUri:null when iCloud
+//             wasn't done, and counted on my setTimeout retries to
+//             catch the file later. But the iOS native code
+//             (PHImageManager.requestAVAsset, isNetworkAccessAllowed:
+//             true) BLOCKS until the download completes or fails —
+//             for an old iCloud video that's 1–3 minutes. While the
+//             await was sitting on the first attempt, my setTimeout
+//             never fired. So "30-second polling budget" was fiction;
+//             retries never ran, fall-through to preview-only never
+//             ran, retry pill never appeared. Replaced the polling
+//             architecture with:
+//             (1) One fetch. Let iOS do its thing.
+//             (2) Independent ticking interval that updates an
+//                 elapsed-seconds counter shown in the UI, so users
+//                 see progress while the native call is blocked.
+//             (3) Independent 60-second give-up timer that flips the
+//                 UI to "Preview only" — but does NOT cancel the
+//                 in-flight fetch. Big videos that resolve at 90s or
+//                 120s still swap to the player when they land.
+//             (4) Retry pill visible from second 1 in BOTH loading
+//                 and preview-only states, so users don't have to
+//                 wait 60s to try again.
+//             (5) "From iCloud · NNs" badge with cloud icon next to
+//                 the spinner, plus a smaller hint underneath: "Swipe
+//                 past anytime — iCloud keeps downloading in the
+//                 background." Removes the "is this stuck?" anxiety.
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'hummus';
+export const BUILD_CODE = 'pierogi';

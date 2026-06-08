@@ -261,7 +261,33 @@ export const URLS = {
 //                 the spinner, plus a smaller hint underneath: "Swipe
 //                 past anytime — iCloud keeps downloading in the
 //                 background." Removes the "is this stuck?" anxiety.
+//   ceviche → real suspected regression from KIMCHI: from kimchi
+//             onward, the still-poster Image was stacked UNDERNEATH
+//             VideoPlayerView so iCloud-only videos always showed
+//             something. But AVPlayerLayer + a CALayer-backed Image
+//             in the same View can make iOS silently no-op the video
+//             render — known AVFoundation wart. User-visible effect:
+//             video card shows just the still poster, no playback,
+//             no error message. Three changes:
+//             (1) Clean hierarchy when the player is up. If localUri
+//                 is set AND the player hasn't failed, render
+//                 VideoPlayerView as the SOLE child — no Image
+//                 underneath. (Tacos-style.) The Image only renders
+//                 while we're still fetching or after a player
+//                 failure, where it's the right thing to show.
+//             (2) Smart statusChange listener. dosa fired onFailed on
+//                 ANY status='error'; hummus removed it because it
+//                 false-positived on transient errors. This time we
+//                 track whether the player EVER reached 'readyToPlay'.
+//                 Only treat 'error' as terminal if it fires BEFORE
+//                 that — transient blips after success are ignored.
+//                 Plus a 10s backup timeout for hangs that never
+//                 emit error.
+//             (3) New "Still frame only" overlay when the player
+//                 genuinely fails. Tells user "iOS couldn't play
+//                 this here but the still is real — decide from the
+//                 poster." With retry pill.
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'pierogi';
+export const BUILD_CODE = 'ceviche';

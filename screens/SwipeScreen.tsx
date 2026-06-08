@@ -108,31 +108,33 @@ interface SwipeScreenProps {
 // mounted once a real URI exists, so its useVideoPlayer call gets the real
 // URI on first render.
 //
-// pierogi: previous "polling" architecture (dosa) was structurally broken.
-// I'd assumed getAssetInfoAsync({ shouldDownloadFromNetwork: true })
-// returned immediately with localUri:null when iCloud wasn't done, and
-// expected my setTimeout-spaced retries to pick up the file later. But
-// the iOS native code (PHImageManager.requestAVAsset with
-// isNetworkAccessAllowed: true) BLOCKS until the download completes or
-// fails — for an old iCloud video that's 1–3 minutes. While the await
-// was sitting on the first attempt, my setTimeout never fired, so the
-// "30-second polling budget" was fiction — we were stuck on the first
-// call the whole time. No retries. No fall-through to the preview-only
-// card. No retry pill.
+// ceviche: real-suspected regression. From kimchi onward we layered the
+// still-poster Image UNDERNEATH the VideoPlayerView. The intent was that
+// iCloud-only videos always show a poster, even when playback fails.
+// But AVPlayerLayer + a CALayer-backed Image in the same View can make
+// iOS silently no-op the video render — a known AVFoundation wart. Fix:
+//   • If we have a localUri, render the VideoPlayerView as the sole
+//     child (tacos-style hierarchy, no Image underneath).
+//   • If we DON'T have a localUri yet, show the Image poster + the
+//     loading / preview-only overlay on top — this is where the iCloud
+//     fallback messaging lives.
+//   • If the player fails to decode (status='error' before reaching
+//     'readyToPlay', OR 10s timeout without ready), drop the player and
+//     fall back to Image + a "Still frame only" overlay so the user
+//     knows what state they're in and can decide keep / delete from the
+//     still alone.
 //
-// New architecture:
-//   • Fire one fetch. Let iOS do its thing — no retries, no polling.
-//   • An independent INTERVAL ticks an elapsed-seconds counter so the UI
-//     shows progress even while the native call is blocked.
-//   • An independent TIMEOUT at GIVE_UP_MS flips the UI to "Preview only"
-//     so the user isn't stuck on a spinner forever. The fetch keeps
-//     running in the background — if it eventually succeeds, we still
-//     swap to the player.
-//   • The retry pill is visible from second 1 (in BOTH loading and
-//     preview-only states). Tapping it bumps a nonce, which re-triggers
-//     the effect with a fresh fetch.
+// Why this won't repeat hummus's false-positive: the listener only
+// treats status='error' as terminal if the player NEVER reached
+// 'readyToPlay'. Transient errors after a successful load → ignored.
+//
+// Carries pierogi's architecture intact: single fetch, independent
+// elapsed counter, independent give-up timer, always-visible retry pill.
 const GIVE_UP_MS = 60_000;     // After this, switch UI to preview-only,
                                // but keep the in-flight fetch alive.
+const PLAYER_READY_TIMEOUT_MS = 10_000;  // ceviche: if the player hasn't
+                                          // reached readyToPlay in this
+                                          // long, treat it as failed.
 
 function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) {
   const [localUri, setLocalUri] = useState<string | null>(null);
@@ -145,12 +147,18 @@ function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) 
   // Bumped by the tap-to-retry handler to re-trigger the fetch effect
   // without unmounting the whole card.
   const [retryNonce, setRetryNonce] = useState(0);
+  // ceviche: set when the player either errors before reaching ready, or
+  // times out at PLAYER_READY_TIMEOUT_MS without reaching ready. When
+  // true we unmount VideoPlayerView and fall back to the Image poster
+  // + "Still frame only" overlay.
+  const [playerFailed, setPlayerFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     setLocalUri(null);
     setGaveUp(false);
     setElapsed(0);
+    setPlayerFailed(false);
 
     const startedAt = Date.now();
 
@@ -195,12 +203,31 @@ function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) 
     setRetryNonce((n) => n + 1);
   }, []);
 
-  // Render priorities:
-  //   1. If localUri exists → show the video player. (Works even after
-  //      give-up, because the background fetch might land late.)
-  //   2. Else if NOT gave up yet → loading card with elapsed counter
-  //      + retry pill + "you can swipe past" hint.
-  //   3. Else → preview-only card with bigger explanation + retry pill.
+  const handlePlayerFailed = useCallback(() => {
+    setPlayerFailed(true);
+  }, []);
+
+  // ceviche: when the URI is set and the player hasn't failed, render
+  // VideoPlayerView as the sole child of the card — NO Image underneath.
+  // This is the tacos-era view hierarchy that worked. AVPlayerLayer is
+  // happier without a CALayer-backed Image sibling underneath it.
+  if (localUri && !playerFailed) {
+    return (
+      <View style={style}>
+        <VideoPlayerView
+          uri={localUri}
+          style={StyleSheet.absoluteFill}
+          onFailed={handlePlayerFailed}
+        />
+      </View>
+    );
+  }
+
+  // Otherwise we show the poster + an overlay describing the state.
+  // Three sub-states:
+  //   1. playerFailed = true → "Still frame only" (player couldn't play)
+  //   2. !localUri && !gaveUp → "From iCloud · NNs" loading card
+  //   3. !localUri && gaveUp  → "Preview only" — fetch still running in BG
   return (
     <View style={style}>
       <Image
@@ -209,8 +236,25 @@ function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) 
         contentFit="cover"
         cachePolicy="memory"
       />
-      {localUri ? (
-        <VideoPlayerView uri={localUri} style={StyleSheet.absoluteFill} />
+      {playerFailed ? (
+        <TouchableOpacity
+          style={videoOverlayStyles.centerOverlay}
+          onPress={handleRetry}
+          activeOpacity={0.85}
+        >
+          <View style={videoOverlayStyles.centerCard}>
+            <Ionicons name="alert-circle-outline" size={28} color="#fff" />
+            <Text style={videoOverlayStyles.centerTitle}>Still frame only</Text>
+            <Text style={videoOverlayStyles.centerText}>
+              iOS couldn't play this video here, but the still is real —
+              decide keep / delete from the poster. Tap to retry.
+            </Text>
+            <View style={videoOverlayStyles.retryPill}>
+              <Ionicons name="refresh" size={12} color="#fff" />
+              <Text style={videoOverlayStyles.retryPillText}>Retry</Text>
+            </View>
+          </View>
+        </TouchableOpacity>
       ) : !gaveUp ? (
         <View style={videoOverlayStyles.centerOverlay}>
           <View style={videoOverlayStyles.centerCard}>
@@ -327,23 +371,72 @@ const videoOverlayStyles = StyleSheet.create({
   },
 });
 
-function VideoPlayerView({ uri, style }: { uri: string; style: any }) {
+function VideoPlayerView({
+  uri,
+  style,
+  onFailed,
+}: {
+  uri: string;
+  style: any;
+  onFailed: () => void;
+}) {
   const player = useVideoPlayer(uri, (p) => {
     p.loop = true;
     p.muted = true;
     p.play();
   });
 
-  // hummus: previously we listened to statusChange and bubbled status=
-  // 'error' up to VideoCard, on the theory that "the file loaded but
-  // couldn't be decoded" was worth surfacing. In practice expo-video
-  // emits status='error' for transient loading states on most videos —
-  // not actual decode failures — so the "Couldn't play this video"
-  // overlay fired even for videos that would have played perfectly a
-  // moment later. Removing the listener: any genuine decode failure
-  // now leaves the still poster + black player on top (the kimchi
-  // baseline), which is honest about the state without lying to the
-  // user. The user can always swipe past.
+  // ceviche: re-enable statusChange listener, but smarter than dosa.
+  //
+  // The dosa version fired onFailed on ANY status='error' event, which
+  // false-positived because expo-video emits transient 'error' states
+  // during normal loading on plenty of videos. hummus rolled it back.
+  //
+  // The fix: track whether the player EVER reached 'readyToPlay'. Only
+  // treat 'error' as terminal if it fires BEFORE that point. A blip
+  // after the video successfully loaded → harmless transient → ignore.
+  // No-blip-no-ready-just-stuck → 10s backup timeout fires onFailed.
+  //
+  // onFailed is wrapped in a ref so we never re-subscribe on parent
+  // re-renders.
+  const everReadyRef = useRef(false);
+  const onFailedRef = useRef(onFailed);
+  onFailedRef.current = onFailed;
+
+  useEffect(() => {
+    let cancelled = false;
+    everReadyRef.current = false;
+
+    // Backup: if 10s elapses without reaching readyToPlay, assume the
+    // player is hung / can't decode and bubble the failure. This catches
+    // the silent-fail case where the player never even emits an error.
+    const failureTimer = setTimeout(() => {
+      if (!cancelled && !everReadyRef.current) {
+        onFailedRef.current();
+      }
+    }, PLAYER_READY_TIMEOUT_MS);
+
+    const sub = player.addListener('statusChange', (payload) => {
+      if (cancelled) return;
+      if (payload.status === 'readyToPlay') {
+        // Player is live. Cancel the failure timer; from here on we
+        // ignore status='error' as transient.
+        everReadyRef.current = true;
+        clearTimeout(failureTimer);
+      } else if (payload.status === 'error' && !everReadyRef.current) {
+        // Terminal: errored before ever loading. Bubble up.
+        clearTimeout(failureTimer);
+        onFailedRef.current();
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      clearTimeout(failureTimer);
+      sub.remove();
+    };
+  }, [player]);
+
   return (
     <VideoView
       player={player}

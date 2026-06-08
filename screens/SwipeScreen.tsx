@@ -107,49 +107,98 @@ interface SwipeScreenProps {
 // — every video card stayed black. Now the inner player component is only
 // mounted once a real URI exists, so its useVideoPlayer call gets the real
 // URI on first render.
+//
+// dosa: the fetch is now a polling loop, not a one-shot. iOS frequently
+// returns `localUri: null` on the first getAssetInfoAsync call for an
+// iCloud-evicted video — the download is queued in the background but
+// hasn't finished yet, so the file simply isn't on disk YET. Re-asking a
+// few seconds later picks it up the moment iOS finishes the download.
+// Up to MAX_FETCH_ATTEMPTS tries spaced FETCH_POLL_INTERVAL_MS apart
+// (~30s total), then we surface "Preview only" so the user isn't waiting
+// forever on a video that genuinely won't arrive. Tapping that card
+// restarts the poll loop in case it was just a network blip.
+//
+// dosa also wires up a player-error listener (see VideoPlayerView). If
+// the file IS on disk but AVFoundation can't decode it (rare codec
+// issues, partial downloads), the player fires statusChange with
+// status='error' and we fall through to the same preview-only card with
+// retry copy.
+const MAX_FETCH_ATTEMPTS = 12;        // ~30s budget at 2.5s spacing
+const FETCH_POLL_INTERVAL_MS = 2500;
+
 function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) {
   const [localUri, setLocalUri] = useState<string | null>(null);
   const [isFetching, setIsFetching] = useState(true);
+  // Set when the player itself reports it can't play the loaded file.
+  // We treat this exactly like "no localUri ever arrived" — same overlay,
+  // same retry path.
+  const [playerErrored, setPlayerErrored] = useState(false);
+  // Bumped by the tap-to-retry handler to re-trigger the fetch effect
+  // without unmounting the whole card.
+  const [retryNonce, setRetryNonce] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
+    let pollTimer: ReturnType<typeof setTimeout> | null = null;
+    let attempt = 0;
+
     setIsFetching(true);
-    (async () => {
+    setLocalUri(null);
+    setPlayerErrored(false);
+
+    const tryFetch = async () => {
+      attempt += 1;
       try {
         // Explicit shouldDownloadFromNetwork: true forces iOS to pull the
-        // file from iCloud if it's not already on disk. The default for
-        // getAssetInfoAsync is "true" on paper, but being explicit guards
-        // against any expo-media-library version where that defaulted
-        // wrong. For users with "Optimize iPhone Storage" enabled (the
-        // iOS default), most older videos live in iCloud, not on the
-        // device, so this is the only way to play them.
+        // file from iCloud if it's not already on disk. For users with
+        // "Optimize iPhone Storage" enabled (the iOS default), most older
+        // videos live in iCloud, not on the device, so this is the only
+        // way to play them.
         const info = await MediaLibrary.getAssetInfoAsync(asset, {
           shouldDownloadFromNetwork: true,
         });
-        if (!cancelled) {
-          setLocalUri(info.localUri ?? null);
+        if (cancelled) return;
+        if (info.localUri) {
+          setLocalUri(info.localUri);
           setIsFetching(false);
+          return;
         }
       } catch {
-        if (!cancelled) {
-          setLocalUri(null);
-          setIsFetching(false);
-        }
+        // Swallow — we'll retry if budget remains, or surface preview-only
+        // when the budget runs out.
       }
-    })();
-    return () => { cancelled = true; };
-  }, [asset.id]);
+      if (cancelled) return;
+      if (attempt >= MAX_FETCH_ATTEMPTS) {
+        // Out of retries → preview-only card. The tap handler can restart
+        // the loop if the user thinks the network is in better shape now.
+        setIsFetching(false);
+        return;
+      }
+      pollTimer = setTimeout(tryFetch, FETCH_POLL_INTERVAL_MS);
+    };
 
-  // Three layers stacked:
-  //   1. Still / poster via expo-image — always present, always visible.
-  //      expo-image CAN handle ph:// URIs for video posters (unlike
-  //      AVFoundation, which is why we resolve to file:// before playback).
-  //   2. Once localUri lands, VideoPlayerView overlays on top playing the
-  //      file. contentFit cover-matches the still so the swap is invisible.
-  //   3. If we're still fetching, a small spinner overlay in the corner.
-  //      If we finished fetching but no localUri came back (iCloud
-  //      download genuinely unavailable), a "cloud" badge so the user
-  //      knows why playback didn't happen.
+    tryFetch();
+
+    return () => {
+      cancelled = true;
+      if (pollTimer) clearTimeout(pollTimer);
+    };
+  }, [asset.id, retryNonce]);
+
+  const handleRetry = useCallback(() => {
+    setRetryNonce((n) => n + 1);
+  }, []);
+
+  const handlePlayerError = useCallback(() => {
+    setPlayerErrored(true);
+  }, []);
+
+  // Show the player only if we have a localUri AND it hasn't errored.
+  // Otherwise show the overlay (loading vs preview-only). Player error
+  // routes into preview-only with a different caption.
+  const showPlayer = !!localUri && !playerErrored;
+  const showLoading = isFetching && !playerErrored;
+
   return (
     <View style={style}>
       <Image
@@ -158,9 +207,13 @@ function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) 
         contentFit="cover"
         cachePolicy="memory"
       />
-      {localUri ? (
-        <VideoPlayerView uri={localUri} style={StyleSheet.absoluteFill} />
-      ) : isFetching ? (
+      {showPlayer ? (
+        <VideoPlayerView
+          uri={localUri!}
+          style={StyleSheet.absoluteFill}
+          onError={handlePlayerError}
+        />
+      ) : showLoading ? (
         <View style={videoOverlayStyles.centerOverlay}>
           <View style={videoOverlayStyles.centerCard}>
             <ActivityIndicator size="small" color="#fff" />
@@ -168,15 +221,31 @@ function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) 
           </View>
         </View>
       ) : (
-        <View style={videoOverlayStyles.centerOverlay}>
+        <TouchableOpacity
+          style={videoOverlayStyles.centerOverlay}
+          onPress={handleRetry}
+          activeOpacity={0.85}
+        >
           <View style={videoOverlayStyles.centerCard}>
-            <Ionicons name="cloud-outline" size={28} color="#fff" />
-            <Text style={videoOverlayStyles.centerTitle}>Preview only</Text>
-            <Text style={videoOverlayStyles.centerText}>
-              Original lives in iCloud. Connect to wifi to play it.
+            <Ionicons
+              name={playerErrored ? 'alert-circle-outline' : 'cloud-outline'}
+              size={28}
+              color="#fff"
+            />
+            <Text style={videoOverlayStyles.centerTitle}>
+              {playerErrored ? "Couldn't play this video" : 'Preview only'}
             </Text>
+            <Text style={videoOverlayStyles.centerText}>
+              {playerErrored
+                ? "We grabbed the file but iOS couldn't decode it. Tap to retry."
+                : 'Original lives in iCloud. Tap to retry, or connect to wifi.'}
+            </Text>
+            <View style={videoOverlayStyles.retryPill}>
+              <Ionicons name="refresh" size={12} color="#fff" />
+              <Text style={videoOverlayStyles.retryPillText}>Retry</Text>
+            </View>
           </View>
-        </View>
+        </TouchableOpacity>
       )}
     </View>
   );
@@ -212,14 +281,58 @@ const videoOverlayStyles = StyleSheet.create({
     opacity: 0.9,
     lineHeight: 17,
   },
+  // dosa: tap-to-retry affordance on the preview-only / player-error
+  // overlay. Without this pill the card looks tappable only to people
+  // who guess that touching anything on screen does something. The pill
+  // makes the action obvious without dominating the card.
+  retryPill: {
+    marginTop: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  retryPillText: {
+    color: '#fff',
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.3,
+  },
 });
 
-function VideoPlayerView({ uri, style }: { uri: string; style: any }) {
+function VideoPlayerView({
+  uri,
+  style,
+  onError,
+}: {
+  uri: string;
+  style: any;
+  onError: () => void;
+}) {
   const player = useVideoPlayer(uri, (p) => {
     p.loop = true;
     p.muted = true;
     p.play();
   });
+
+  // dosa: surface player-level failures to the parent VideoCard so we can
+  // fall back to the preview-only retry card. Without this listener, a
+  // file that decoded badly (rare codec, partial iCloud download) would
+  // leave the card as a frozen poster with no message and no recovery.
+  // We use stable refs to avoid re-subscribing on every render.
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
+  useEffect(() => {
+    const sub = player.addListener('statusChange', (payload) => {
+      if (payload.status === 'error') {
+        onErrorRef.current();
+      }
+    });
+    return () => sub.remove();
+  }, [player]);
 
   return (
     <VideoView

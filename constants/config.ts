@@ -199,7 +199,29 @@ export const URLS = {
 //                "Erase All Data" actually leaves the device looking
 //                like a fresh install on disk too — not just on
 //                screen.
+//   dosa   → some videos never load. biryani / falafel did a single
+//            getAssetInfoAsync({ shouldDownloadFromNetwork: true })
+//            call — but iOS often returns localUri:null on that call
+//            because the iCloud download is QUEUED, not done. We never
+//            re-asked, so videos sat on "Preview only" forever even
+//            though the file would have arrived a few seconds later.
+//            Also: no listener on the player itself, so a file that
+//            DID land but couldn't be decoded just left a black card.
+//            Three changes:
+//            (1) Poll. VideoCard now re-tries getAssetInfoAsync every
+//                2.5s up to 12 times (~30s budget) until a localUri
+//                arrives. Background iCloud downloads get picked up
+//                automatically — no user action needed.
+//            (2) Listen for player errors. VideoPlayerView subscribes
+//                to statusChange on the player and bubbles status=
+//                'error' to the parent, which falls through to the
+//                preview-only card with caption "Couldn't play this
+//                video — iOS couldn't decode it."
+//            (3) Tap-to-retry. The preview-only / player-error card
+//                is now a TouchableOpacity with a visible "Retry"
+//                pill. Tap → reset state, restart the poll loop. One
+//                tap turns a dead end into a recoverable case.
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'arepa';
+export const BUILD_CODE = 'dosa';

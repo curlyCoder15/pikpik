@@ -345,7 +345,22 @@ export const URLS = {
 //             on every loadPhotos so an in-flight scan whose filters
 //             have since changed aborts on its next isCancelled
 //             check instead of writing into the new state.
+//   sushi  → two small adds:
+//            (1) Video loading pill. While the video player is
+//                downloading the file from iCloud (no readyToPlay
+//                yet), show a small black pill at the top of the
+//                video card: "From iCloud · NNs" with "may take up
+//                to 30 seconds" underneath, plus a spinner. Hides
+//                the moment status hits readyToPlay. Users know
+//                what's happening AND that there's a 30s expected
+//                window so they're not staring at black wondering.
+//            (2) New "Huge" size filter for >100MB. Splits the
+//                existing "Large" bucket (was just >10MB) into:
+//                Huge (>100MB) for the really big stuff — mostly
+//                videos and RAW photos — and Large (10–100MB)
+//                for the middle. Both compose with mediaType=video
+//                if user wants "large videos only".
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'baklava';
+export const BUILD_CODE = 'sushi';

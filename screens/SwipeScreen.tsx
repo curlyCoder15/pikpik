@@ -363,17 +363,33 @@ function VideoPlayerView({
   //
   // onFailed is wrapped in a ref so we never re-subscribe on parent
   // re-renders.
+  //
+  // sushi: also track isReady in state (not just a ref) so we can show
+  // a "Loading from iCloud · NNs" pill until the player actually plays.
   const everReadyRef = useRef(false);
   const onFailedRef = useRef(onFailed);
   onFailedRef.current = onFailed;
+  const [isReady, setIsReady] = useState(false);
+  // sushi: wall-clock seconds since the player mounted. Drives the
+  // counter in the loading pill.
+  const [elapsed, setElapsed] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     everReadyRef.current = false;
+    setIsReady(false);
+    setElapsed(0);
 
-    // Backup: if 10s elapses without reaching readyToPlay, assume the
-    // player is hung / can't decode and bubble the failure. This catches
-    // the silent-fail case where the player never even emits an error.
+    const startedAt = Date.now();
+    const tickTimer = setInterval(() => {
+      if (cancelled) return;
+      setElapsed(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1000);
+
+    // Backup: if PLAYER_READY_TIMEOUT_MS elapses without reaching
+    // readyToPlay, assume the player is hung / can't decode and
+    // bubble the failure. This catches the silent-fail case where
+    // the player never even emits an error.
     const failureTimer = setTimeout(() => {
       if (!cancelled && !everReadyRef.current) {
         onFailedRef.current();
@@ -384,12 +400,16 @@ function VideoPlayerView({
       if (cancelled) return;
       if (payload.status === 'readyToPlay') {
         // Player is live. Cancel the failure timer; from here on we
-        // ignore status='error' as transient.
+        // ignore status='error' as transient. Flip isReady so the
+        // loading pill disappears.
         everReadyRef.current = true;
         clearTimeout(failureTimer);
+        clearInterval(tickTimer);
+        setIsReady(true);
       } else if (payload.status === 'error' && !everReadyRef.current) {
         // Terminal: errored before ever loading. Bubble up.
         clearTimeout(failureTimer);
+        clearInterval(tickTimer);
         onFailedRef.current();
       }
     });
@@ -397,19 +417,79 @@ function VideoPlayerView({
     return () => {
       cancelled = true;
       clearTimeout(failureTimer);
+      clearInterval(tickTimer);
       sub.remove();
     };
   }, [player]);
 
+  // sushi: wrap VideoView in a View so we can overlay a loading pill on
+  // top while the player warms up. VideoView is rendered first (so it's
+  // the base layer); the pill is a sibling rendered on top. The kimchi
+  // regression was specifically about a CALayer-backed Image sibling
+  // UNDERNEATH the player. A transparent overlay sibling ABOVE the
+  // player (which is how every iOS app does loading UI over video) is
+  // the normal pattern and shouldn't trigger that wart.
+  //
+  // The pill auto-hides once isReady flips true.
   return (
-    <VideoView
-      player={player}
-      style={style}
-      contentFit="cover"
-      nativeControls={false}
-    />
+    <View style={style}>
+      <VideoView
+        player={player}
+        style={StyleSheet.absoluteFill}
+        contentFit="cover"
+        nativeControls={false}
+      />
+      {!isReady && (
+        <View style={loadingPillStyles.container} pointerEvents="none">
+          <View style={loadingPillStyles.pill}>
+            <ActivityIndicator size="small" color="#fff" />
+            <View>
+              <Text style={loadingPillStyles.title}>
+                From iCloud · {elapsed}s
+              </Text>
+              <Text style={loadingPillStyles.subtitle}>
+                may take up to 30 seconds
+              </Text>
+            </View>
+          </View>
+        </View>
+      )}
+    </View>
   );
 }
+
+const loadingPillStyles = StyleSheet.create({
+  // Positioned at the top of the card so it doesn't overlap with the
+  // photoInfo bar at the bottom (date + size badge).
+  container: {
+    position: 'absolute',
+    top: spacing.md,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: 'rgba(0,0,0,0.65)',
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
+    borderRadius: 999,
+  },
+  title: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.2,
+  },
+  subtitle: {
+    color: '#fff',
+    fontSize: 10,
+    opacity: 0.7,
+    marginTop: 1,
+  },
+});
 
 export function SwipeScreen({ 
   onBack, 

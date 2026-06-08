@@ -6,7 +6,7 @@ import { typography, spacing, radius } from '../constants/tokens';
 import { useColors } from '../hooks/useColors';
 
 export interface SizeFilter {
-  type: 'all' | 'large' | 'medium' | 'small';
+  type: 'all' | 'huge' | 'large' | 'medium' | 'small';
   minBytes?: number;
   maxBytes?: number;
 }
@@ -31,9 +31,15 @@ const SIZE_OPTIONS: Array<{
     icon: 'apps',
   },
   {
-    filter: { type: 'large', minBytes: 10 * 1024 * 1024 },
+    filter: { type: 'huge', minBytes: 100 * 1024 * 1024 },
+    label: 'Huge',
+    description: 'Over 100 MB — videos & RAW photos',
+    icon: 'videocam',
+  },
+  {
+    filter: { type: 'large', minBytes: 10 * 1024 * 1024, maxBytes: 100 * 1024 * 1024 },
     label: 'Large',
-    description: 'Over 10 MB — best for freeing space',
+    description: '10 - 100 MB — best for freeing space',
     icon: 'cloud-upload',
   },
   {
@@ -118,7 +124,8 @@ export function SizeFilterModal({
 
 export function getSizeFilterLabel(filter: SizeFilter): string {
   switch (filter.type) {
-    case 'large': return '>10MB';
+    case 'huge': return '>100MB';
+    case 'large': return '10-100MB';
     case 'medium': return '5-10MB';
     case 'small': return '<5MB';
     default: return 'All';

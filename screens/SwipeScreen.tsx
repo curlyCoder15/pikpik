@@ -25,6 +25,7 @@ import { DateFilterModal, DateFilter, getDateFilterLabel, getDateRange } from '.
 import { SizeFilterModal, SizeFilter, getSizeFilterLabel, formatFileSize } from '../components/SizeFilterModal';
 import { BackSwipeZone } from '../components/BackSwipeZone';
 import { LoadingPulse } from '../components/LoadingPulse';
+import { ImageViewerModal } from '../components/ImageViewerModal';
 import { useColors } from '../hooks/useColors';
 import * as db from '../database/db';
 
@@ -350,6 +351,15 @@ function VideoPlayerView({
     p.play();
   });
 
+  // pizza: local mute state. Starts muted (matching the setup default
+  // above) and toggles via the speaker button in the corner. Synced
+  // back to player.muted via the effect below so the change actually
+  // affects audio.
+  const [isMuted, setIsMuted] = useState(true);
+  useEffect(() => {
+    player.muted = isMuted;
+  }, [player, isMuted]);
+
   // ceviche: re-enable statusChange listener, but smarter than dosa.
   //
   // The dosa version fired onFailed on ANY status='error' event, which
@@ -454,9 +464,41 @@ function VideoPlayerView({
           </View>
         </View>
       )}
+
+      {/* pizza: mute / unmute. Top-right corner of the video card.
+          Starts muted (most users are swiping through silently); tap
+          to unmute when they actually want to hear what's in the
+          video. Loading pill is at top-center so this doesn't
+          conflict. */}
+      <TouchableOpacity
+        style={muteButtonStyles.container}
+        onPress={() => setIsMuted((m) => !m)}
+        hitSlop={8}
+        activeOpacity={0.7}
+      >
+        <Ionicons
+          name={isMuted ? 'volume-mute' : 'volume-high'}
+          size={16}
+          color="#fff"
+        />
+      </TouchableOpacity>
     </View>
   );
 }
+
+const muteButtonStyles = StyleSheet.create({
+  container: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+});
 
 const loadingPillStyles = StyleSheet.create({
   // Positioned at the top of the card so it doesn't overlap with the
@@ -546,6 +588,10 @@ export function SwipeScreen({
   // take many seconds) abort instead of writing stale results into
   // state after the user has changed filters.
   const scanGenerationRef = useRef(0);
+
+  // pizza: when set, opens a full-screen modal of the URI with
+  // pinch-zoom + pan. Photo cards have an expand button that sets this.
+  const [expandedPhotoUri, setExpandedPhotoUri] = useState<string | null>(null);
   
   // Reanimated shared values — written from the UI thread by the gesture
   // worklet, read by the animated style worklets. No JS bridge crossings
@@ -1327,7 +1373,23 @@ export function SwipeScreen({
               ) : (
                 <Image source={{ uri: current.uri }} style={styles.image} contentFit="cover" cachePolicy="memory" />
               )}
-              
+
+              {/* pizza: full-screen viewer affordance for photos. Tapping
+                  opens a modal with the image at contentFit="contain"
+                  (showing the whole image, no cropping) plus pinch-zoom.
+                  Videos already let you watch the whole thing in-place so
+                  they don't get this button. */}
+              {!isVideo && (
+                <TouchableOpacity
+                  style={styles.expandButton}
+                  onPress={() => setExpandedPhotoUri(current.uri)}
+                  hitSlop={8}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="expand-outline" size={16} color="#fff" />
+                </TouchableOpacity>
+              )}
+
               <View style={styles.photoInfo}>
                 <View style={styles.photoInfoLeft}>
                   {isVideo && (
@@ -1395,6 +1457,12 @@ export function SwipeScreen({
         currentFilter={sizeFilter}
       />
 
+      <ImageViewerModal
+        visible={expandedPhotoUri !== null}
+        uri={expandedPhotoUri}
+        onClose={() => setExpandedPhotoUri(null)}
+      />
+
       <BackSwipeZone onBack={onBack} />
     </View>
   );
@@ -1440,6 +1508,23 @@ const styles = StyleSheet.create({
   },
   image: { width: '100%', height: '100%' },
   video: { width: '100%', height: '100%' },
+  // pizza: small floating button at top-right of photo cards. Tap opens
+  // the ImageViewerModal so the user can see the whole photo (without
+  // the contentFit=cover cropping) and pinch-zoom into details. Small
+  // dark circle so it's readable on any photo without dominating the
+  // card.
+  expandButton: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 10,
+  },
   photoInfo: { position: 'absolute', bottom: 0, left: 0, right: 0, padding: spacing.md, backgroundColor: 'rgba(0,0,0,0.4)', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   photoInfoLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   photoDate: { color: '#fff', fontSize: 12, fontWeight: '600' },

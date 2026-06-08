@@ -360,7 +360,24 @@ export const URLS = {
 //                videos and RAW photos — and Large (10–100MB)
 //                for the middle. Both compose with mediaType=video
 //                if user wants "large videos only".
+//   pizza  → two polish features users asked for:
+//            (1) Mute toggle on video cards. Default still muted
+//                (matches setup) but now a small speaker button at
+//                the top-right of the video card lets users unmute
+//                if they want to hear what's in a video before
+//                deciding. State is local to VideoPlayerView, kept
+//                in sync with player.muted via a useEffect.
+//            (2) Full-screen photo viewer with pinch-zoom. The deck
+//                renders photos at contentFit="cover" which crops
+//                wide / tall photos. New ImageViewerModal opens
+//                with contentFit="contain" (shows the whole image)
+//                plus pinch-to-zoom and pan-when-zoomed via
+//                Reanimated + gesture-handler. Triggered by a small
+//                expand-icon button at top-right of photo cards.
+//                Pinch is clamped to 1×–6× (no inverted pinch, no
+//                pixel-mush at extreme zoom). Modal blocks the
+//                underlying swipe gesture; close via X button.
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'sushi';
+export const BUILD_CODE = 'pizza';

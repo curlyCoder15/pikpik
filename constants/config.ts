@@ -221,7 +221,19 @@ export const URLS = {
 //                is now a TouchableOpacity with a visible "Retry"
 //                pill. Tap → reset state, restart the poll loop. One
 //                tap turns a dead end into a recoverable case.
+//   hummus → dosa change #2 was wrong and noisy. expo-video emits
+//            status='error' for transient loading states on plenty of
+//            normal videos (not just genuine decode failures), so the
+//            "Couldn't play this video — iOS couldn't decode it"
+//            overlay fired for MOST videos that would have played
+//            perfectly a moment later. Rolled it back: VideoPlayerView
+//            no longer subscribes to statusChange, and VideoCard no
+//            longer carries a playerErrored state. Genuine decode
+//            failures (rare) now show as a black player area on top
+//            of the still poster — honest about the state instead of
+//            falsely claiming everything failed. dosa changes #1
+//            (polling) and #3 (tap-to-retry) are unchanged.
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'dosa';
+export const BUILD_CODE = 'hummus';

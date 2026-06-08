@@ -129,10 +129,6 @@ const FETCH_POLL_INTERVAL_MS = 2500;
 function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) {
   const [localUri, setLocalUri] = useState<string | null>(null);
   const [isFetching, setIsFetching] = useState(true);
-  // Set when the player itself reports it can't play the loaded file.
-  // We treat this exactly like "no localUri ever arrived" — same overlay,
-  // same retry path.
-  const [playerErrored, setPlayerErrored] = useState(false);
   // Bumped by the tap-to-retry handler to re-trigger the fetch effect
   // without unmounting the whole card.
   const [retryNonce, setRetryNonce] = useState(0);
@@ -144,7 +140,6 @@ function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) 
 
     setIsFetching(true);
     setLocalUri(null);
-    setPlayerErrored(false);
 
     const tryFetch = async () => {
       attempt += 1;
@@ -189,16 +184,11 @@ function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) 
     setRetryNonce((n) => n + 1);
   }, []);
 
-  const handlePlayerError = useCallback(() => {
-    setPlayerErrored(true);
-  }, []);
-
-  // Show the player only if we have a localUri AND it hasn't errored.
-  // Otherwise show the overlay (loading vs preview-only). Player error
-  // routes into preview-only with a different caption.
-  const showPlayer = !!localUri && !playerErrored;
-  const showLoading = isFetching && !playerErrored;
-
+  // Show the player whenever we have a localUri. If decode fails for a
+  // genuinely broken file (rare), the player area will simply be blank
+  // and the user can swipe past — no false alarm overlay. While we're
+  // still polling iCloud, show the loading card; if 30s elapses with no
+  // file, show the "Preview only" retry card.
   return (
     <View style={style}>
       <Image
@@ -207,13 +197,9 @@ function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) 
         contentFit="cover"
         cachePolicy="memory"
       />
-      {showPlayer ? (
-        <VideoPlayerView
-          uri={localUri!}
-          style={StyleSheet.absoluteFill}
-          onError={handlePlayerError}
-        />
-      ) : showLoading ? (
+      {localUri ? (
+        <VideoPlayerView uri={localUri} style={StyleSheet.absoluteFill} />
+      ) : isFetching ? (
         <View style={videoOverlayStyles.centerOverlay}>
           <View style={videoOverlayStyles.centerCard}>
             <ActivityIndicator size="small" color="#fff" />
@@ -227,18 +213,10 @@ function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) 
           activeOpacity={0.85}
         >
           <View style={videoOverlayStyles.centerCard}>
-            <Ionicons
-              name={playerErrored ? 'alert-circle-outline' : 'cloud-outline'}
-              size={28}
-              color="#fff"
-            />
-            <Text style={videoOverlayStyles.centerTitle}>
-              {playerErrored ? "Couldn't play this video" : 'Preview only'}
-            </Text>
+            <Ionicons name="cloud-outline" size={28} color="#fff" />
+            <Text style={videoOverlayStyles.centerTitle}>Preview only</Text>
             <Text style={videoOverlayStyles.centerText}>
-              {playerErrored
-                ? "We grabbed the file but iOS couldn't decode it. Tap to retry."
-                : 'Original lives in iCloud. Tap to retry, or connect to wifi.'}
+              Original lives in iCloud. Tap to retry, or connect to wifi.
             </Text>
             <View style={videoOverlayStyles.retryPill}>
               <Ionicons name="refresh" size={12} color="#fff" />
@@ -303,37 +281,23 @@ const videoOverlayStyles = StyleSheet.create({
   },
 });
 
-function VideoPlayerView({
-  uri,
-  style,
-  onError,
-}: {
-  uri: string;
-  style: any;
-  onError: () => void;
-}) {
+function VideoPlayerView({ uri, style }: { uri: string; style: any }) {
   const player = useVideoPlayer(uri, (p) => {
     p.loop = true;
     p.muted = true;
     p.play();
   });
 
-  // dosa: surface player-level failures to the parent VideoCard so we can
-  // fall back to the preview-only retry card. Without this listener, a
-  // file that decoded badly (rare codec, partial iCloud download) would
-  // leave the card as a frozen poster with no message and no recovery.
-  // We use stable refs to avoid re-subscribing on every render.
-  const onErrorRef = useRef(onError);
-  onErrorRef.current = onError;
-  useEffect(() => {
-    const sub = player.addListener('statusChange', (payload) => {
-      if (payload.status === 'error') {
-        onErrorRef.current();
-      }
-    });
-    return () => sub.remove();
-  }, [player]);
-
+  // hummus: previously we listened to statusChange and bubbled status=
+  // 'error' up to VideoCard, on the theory that "the file loaded but
+  // couldn't be decoded" was worth surfacing. In practice expo-video
+  // emits status='error' for transient loading states on most videos —
+  // not actual decode failures — so the "Couldn't play this video"
+  // overlay fired even for videos that would have played perfectly a
+  // moment later. Removing the listener: any genuine decode failure
+  // now leaves the still poster + black player on top (the kimchi
+  // baseline), which is honest about the state without lying to the
+  // user. The user can always swipe past.
   return (
     <VideoView
       player={player}

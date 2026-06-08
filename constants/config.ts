@@ -287,7 +287,35 @@ export const URLS = {
 //                 genuinely fails. Tells user "iOS couldn't play
 //                 this here but the still is real — decide from the
 //                 poster." With retry pill.
+//   injera → ceviche fired "Still frame only" on every video — which
+//            meant the player was never reaching readyToPlay even
+//            with a clean view hierarchy. So the problem wasn't the
+//            compositing. Went all the way back to the b4b5737 first
+//            iteration and found: the ORIGINAL code passed the raw
+//            ph:// URI directly to useVideoPlayer. No
+//            getAssetInfoAsync, no file:// resolution. expo-video's
+//            own type defs confirm PHAsset URIs are officially
+//            supported via the VideoPlayer constructor (which
+//            useVideoPlayer uses under the hood). So pho's "fix"
+//            was probably the real regression all along — the
+//            crashes pho thought it was fixing were almost
+//            certainly the Promise.all memory-pressure crashes that
+//            ramen actually fixed. Recent iOS / PhotoKit behavior
+//            apparently made the file:// URLs we got from
+//            PHImageManager fragile, so the player started silently
+//            failing to load them.
+//            Reverted VideoCard to b4b5737-style: pass asset.uri
+//            (the ph:// URI) directly to useVideoPlayer. Dropped
+//            the localUri fetch, elapsed counter, give-up timer,
+//            iCloud loading overlays — iOS handles iCloud download
+//            inside the player when given a ph:// URI. The
+//            statusChange listener stays for genuine failure
+//            detection, and we keep the still-poster +
+//            "Still frame only" retry fallback for that case.
+//            Backup timeout bumped to 30s so iCloud-only videos
+//            have time to download via the player itself before
+//            we declare failure.
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'ceviche';
+export const BUILD_CODE = 'injera';

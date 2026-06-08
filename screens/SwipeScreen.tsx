@@ -130,73 +130,25 @@ interface SwipeScreenProps {
 //
 // Carries pierogi's architecture intact: single fetch, independent
 // elapsed counter, independent give-up timer, always-visible retry pill.
-const GIVE_UP_MS = 60_000;     // After this, switch UI to preview-only,
-                               // but keep the in-flight fetch alive.
-const PLAYER_READY_TIMEOUT_MS = 10_000;  // ceviche: if the player hasn't
-                                          // reached readyToPlay in this
-                                          // long, treat it as failed.
+// injera: backup timeout. If the player hasn't reached readyToPlay in
+// this window, assume genuine playback failure (statusChange listener
+// is the primary signal — this catches silent hangs). Generous enough
+// to allow expo-video to download an iCloud video itself before we
+// give up.
+const PLAYER_READY_TIMEOUT_MS = 30_000;
 
 function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) {
-  const [localUri, setLocalUri] = useState<string | null>(null);
-  // `gaveUp` flips at GIVE_UP_MS regardless of fetch state. UI uses this
-  // to switch from "Loading from iCloud" to "Preview only" copy.
-  const [gaveUp, setGaveUp] = useState(false);
-  // Wall-clock seconds since the fetch started. Drives the "12s"
-  // indicator on the loading card.
-  const [elapsed, setElapsed] = useState(0);
-  // Bumped by the tap-to-retry handler to re-trigger the fetch effect
-  // without unmounting the whole card.
-  const [retryNonce, setRetryNonce] = useState(0);
-  // ceviche: set when the player either errors before reaching ready, or
-  // times out at PLAYER_READY_TIMEOUT_MS without reaching ready. When
-  // true we unmount VideoPlayerView and fall back to the Image poster
-  // + "Still frame only" overlay.
+  // injera: only state we need now. The pho-era localUri/elapsed/gaveUp
+  // machinery is gone — iOS handles the iCloud download inside the
+  // player when we pass it the ph:// URI directly.
   const [playerFailed, setPlayerFailed] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
 
   useEffect(() => {
-    let cancelled = false;
-    setLocalUri(null);
-    setGaveUp(false);
-    setElapsed(0);
+    // Reset failure state when we move to a new asset or the user
+    // taps Retry. The player itself is remounted via the `key` prop
+    // on VideoPlayerView below.
     setPlayerFailed(false);
-
-    const startedAt = Date.now();
-
-    // Elapsed-seconds ticker. Runs independently of the fetch so the UI
-    // updates even while the native call is blocked on iCloud.
-    const tickTimer = setInterval(() => {
-      if (cancelled) return;
-      setElapsed(Math.floor((Date.now() - startedAt) / 1000));
-    }, 1000);
-
-    // Independent give-up timer. After GIVE_UP_MS, the UI flips to the
-    // preview-only state — but the fetch promise is NOT cancelled. If
-    // iOS eventually resolves with a localUri (large videos on slow
-    // wifi can take 2–3 minutes), we still swap to the player.
-    const giveUpTimer = setTimeout(() => {
-      if (!cancelled) setGaveUp(true);
-    }, GIVE_UP_MS);
-
-    // Single fetch. shouldDownloadFromNetwork: true makes iOS pull the
-    // video from iCloud if it's not already on disk. This call blocks
-    // (in native land) until iCloud either delivers or fails.
-    MediaLibrary.getAssetInfoAsync(asset, { shouldDownloadFromNetwork: true })
-      .then((info) => {
-        if (cancelled) return;
-        if (info.localUri) {
-          setLocalUri(info.localUri);
-        }
-      })
-      .catch(() => {
-        // Swallow — UI is already showing loading or preview-only
-        // based on the timers above. Retry button covers recovery.
-      });
-
-    return () => {
-      cancelled = true;
-      clearInterval(tickTimer);
-      clearTimeout(giveUpTimer);
-    };
   }, [asset.id, retryNonce]);
 
   const handleRetry = useCallback(() => {
@@ -207,36 +159,18 @@ function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) 
     setPlayerFailed(true);
   }, []);
 
-  // ceviche: when the URI is set and the player hasn't failed, render
-  // VideoPlayerView as the sole child of the card — NO Image underneath.
-  // This is the tacos-era view hierarchy that worked. AVPlayerLayer is
-  // happier without a CALayer-backed Image sibling underneath it.
-  if (localUri && !playerFailed) {
+  // Failure path: poster + "Still frame only" retry overlay. We render
+  // the Image here (and only here) — it's the right thing to show when
+  // playback is impossible.
+  if (playerFailed) {
     return (
       <View style={style}>
-        <VideoPlayerView
-          uri={localUri}
+        <Image
+          source={{ uri: asset.uri }}
           style={StyleSheet.absoluteFill}
-          onFailed={handlePlayerFailed}
+          contentFit="cover"
+          cachePolicy="memory"
         />
-      </View>
-    );
-  }
-
-  // Otherwise we show the poster + an overlay describing the state.
-  // Three sub-states:
-  //   1. playerFailed = true → "Still frame only" (player couldn't play)
-  //   2. !localUri && !gaveUp → "From iCloud · NNs" loading card
-  //   3. !localUri && gaveUp  → "Preview only" — fetch still running in BG
-  return (
-    <View style={style}>
-      <Image
-        source={{ uri: asset.uri }}
-        style={StyleSheet.absoluteFill}
-        contentFit="cover"
-        cachePolicy="memory"
-      />
-      {playerFailed ? (
         <TouchableOpacity
           style={videoOverlayStyles.centerOverlay}
           onPress={handleRetry}
@@ -255,50 +189,20 @@ function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) 
             </View>
           </View>
         </TouchableOpacity>
-      ) : !gaveUp ? (
-        <View style={videoOverlayStyles.centerOverlay}>
-          <View style={videoOverlayStyles.centerCard}>
-            <ActivityIndicator size="small" color="#fff" />
-            <View style={videoOverlayStyles.iCloudRow}>
-              <Ionicons name="cloud-outline" size={14} color="#fff" />
-              <Text style={videoOverlayStyles.centerText}>
-                From iCloud · {elapsed}s
-              </Text>
-            </View>
-            <Text style={videoOverlayStyles.centerSubtleText}>
-              Swipe past anytime — iCloud keeps downloading in the background.
-            </Text>
-            <TouchableOpacity
-              onPress={handleRetry}
-              style={videoOverlayStyles.retryPill}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="refresh" size={12} color="#fff" />
-              <Text style={videoOverlayStyles.retryPillText}>Retry</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      ) : (
-        <View style={videoOverlayStyles.centerOverlay}>
-          <View style={videoOverlayStyles.centerCard}>
-            <Ionicons name="cloud-outline" size={28} color="#fff" />
-            <Text style={videoOverlayStyles.centerTitle}>Preview only</Text>
-            <Text style={videoOverlayStyles.centerText}>
-              Still pulling from iCloud — connect to wifi or tap Retry.
-              We'll keep trying in the background.
-            </Text>
-            <TouchableOpacity
-              onPress={handleRetry}
-              style={videoOverlayStyles.retryPill}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="refresh" size={12} color="#fff" />
-              <Text style={videoOverlayStyles.retryPillText}>Retry</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      )}
-    </View>
+      </View>
+    );
+  }
+
+  // Happy path: VideoPlayerView is the SOLE child. ph:// URI passed
+  // directly to the player (matches the original b4b5737 setup).
+  // key forces a fresh player on retry.
+  return (
+    <VideoPlayerView
+      key={`${asset.id}-${retryNonce}`}
+      uri={asset.uri}
+      style={style}
+      onFailed={handlePlayerFailed}
+    />
   );
 }
 

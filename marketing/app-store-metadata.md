@@ -113,17 +113,17 @@ photo,cleanup,declutter,swipe,delete,gallery,camera roll,storage,space,cleaner,o
 
 ## Support URL
 ```
-https://simransachdeva.com/pikpik/support
+https://pikpikapp.com/support
 ```
 
 ## Marketing URL (optional)
 ```
-https://simransachdeva.com/pikpik
+https://pikpikapp.com
 ```
 
 ## Privacy Policy URL
 ```
-https://simransachdeva.com/pikpik/privacy
+https://pikpikapp.com/privacy
 ```
 
 ---
@@ -162,7 +162,7 @@ Pikpik Pro unlocks unlimited daily swipes.
 - First name: Simran
 - Last name: Sachdeva
 - Phone: [your number]
-- Email: hello@pikpik.app (or whichever you keep monitored)
+- Email: thepikpikapp@gmail.com (or whichever you keep monitored)
 
 ### App Review Information → Notes
 ```

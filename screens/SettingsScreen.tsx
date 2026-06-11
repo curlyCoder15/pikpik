@@ -130,7 +130,7 @@ export function SettingsScreen({
   };
 
   const handleContact = () => {
-    Linking.openURL('mailto:hello@pikpik.app?subject=Pikpik Feedback');
+    Linking.openURL('mailto:thepikpikapp@gmail.com?subject=Pikpik Feedback');
   };
 
   const handleRate = () => {
@@ -416,7 +416,7 @@ export function SettingsScreen({
 
         {/* Legal section. Apple's review guidelines require accessible
             privacy + terms links from inside paid apps. Both open the
-            authoritative version on pikpik.app via the system browser
+            authoritative version on pikpikapp.com via the system browser
             so the content can be updated independently of OTAs. */}
         <Text style={[styles.sectionTitle, { color: t.textMuted }]}>LEGAL</Text>
         <View style={[styles.card, { backgroundColor: t.surface }]}>

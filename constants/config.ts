@@ -37,14 +37,14 @@ export const CONFIG = {
 export const BRAND = {
   name: 'Pikpik',
   tagline: 'Pick. Keep. Breathe.',
-  website: 'https://pikpik.app',
-  support: 'hello@pikpik.app',
+  website: 'https://pikpikapp.com',
+  support: 'thepikpikapp@gmail.com',
 } as const;
 
 export const URLS = {
-  TERMS: 'https://pikpik.app/terms',
-  PRIVACY: 'https://pikpik.app/privacy',
-  SUPPORT: 'https://pikpik.app/support',
+  TERMS: 'https://pikpikapp.com/terms',
+  PRIVACY: 'https://pikpikapp.com/privacy',
+  SUPPORT: 'https://pikpikapp.com/support',
 } as const;
 
 // Build codename — bumped by hand with each OTA so the dev can tell at a
@@ -390,15 +390,23 @@ export const URLS = {
 //   tonic    (UK)      · prosecco (Italy)    · aperol  (Italy)
 //
 //   espresso → App Store launch prep. (1) URLs (terms, privacy,
-//              support) now point at pikpik.app instead of
-//              simransachdeva.com/pikpik (the dedicated site is now
-//              live). (2) New "Legal" section in Settings with
-//              Privacy Policy and Terms of Use rows that open the
+//              support) now point at the dedicated marketing site
+//              (pikpikapp.com) instead of simransachdeva.com/pikpik.
+//              (2) New "Legal" section in Settings with Privacy
+//              Policy and Terms of Use rows that open the
 //              authoritative versions in Safari. Apple's review
 //              guidelines require accessible privacy + terms links
 //              from any paid app, especially auto-renewing
 //              subscriptions; this is what satisfies that.
+//   matcha   → typo / domain corrections. The actual purchased
+//              domain is pikpikapp.com (not pikpik.app — that was
+//              my assumption shipped in espresso), and the support
+//              email is thepikpikapp@gmail.com (not hello@<domain>).
+//              Updated URLS, BRAND.website, BRAND.support, and
+//              SettingsScreen.handleContact (mailto: target) to
+//              match. No behaviour change beyond what the user sees
+//              when they tap a Settings link.
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'espresso';
+export const BUILD_CODE = 'matcha';

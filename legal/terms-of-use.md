@@ -167,4 +167,4 @@ the two conflict, Apple's EULA controls for App Store distribution matters.
 
 ## 15. Contact
 
-Questions about these Terms? Email **hello@pikpik.app**.
+Questions about these Terms? Email **thepikpikapp@gmail.com**.

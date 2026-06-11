@@ -125,6 +125,6 @@ update note.
 
 ## 9. Contact
 
-Questions? Email us at **hello@pikpik.app**.
+Questions? Email us at **thepikpikapp@gmail.com**.
 
 If you are a regulator or law enforcement, please use the same address.

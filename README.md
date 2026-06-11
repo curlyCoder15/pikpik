@@ -34,7 +34,7 @@ That's why this repo is public:
    keep/delete/favorite choices live in a local SQLite database
    (`pikpik.db`). You can wipe it any time from inside the app.
 
-If something in the code contradicts the [privacy policy](https://simransachdeva.com/pikpik/privacy),
+If something in the code contradicts the [privacy policy](https://pikpikapp.com/privacy),
 that's a bug — please [open an issue](../../issues).
 
 ---
@@ -165,7 +165,7 @@ pikpik/
 
 ## Privacy & data
 
-See the [full privacy policy](https://simransachdeva.com/pikpik/privacy)
+See the [full privacy policy](https://pikpikapp.com/privacy)
 on the marketing site. Short version:
 
 - No accounts, no server, no analytics SDK.
@@ -184,7 +184,7 @@ This is primarily a personal project, but PRs are welcome — especially:
 - Anything that improves the privacy story further
 
 If you find a bug, open an issue with reproduction steps. If you find a
-security issue, please email `hello@pikpik.app` instead.
+security issue, please email `thepikpikapp@gmail.com` instead.
 
 ## License
 
@@ -194,4 +194,4 @@ Curlycoder Inc.
 You can read, study, modify, and contribute to this code freely for
 **non-commercial** purposes. You cannot ship a competing app or service
 built on this code without a separate commercial license — reach out
-to `hello@pikpik.app` if you want one.
+to `thepikpikapp@gmail.com` if you want one.

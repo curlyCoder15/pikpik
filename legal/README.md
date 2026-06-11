@@ -7,8 +7,8 @@ especially the limitation-of-liability and governing-law clauses.
 
 1. Replace `[INSERT LAUNCH DATE]` and `[INSERT JURISDICTION]` placeholders.
 2. Host the two files at the URLs the app links to:
-   - `privacy-policy.md` → **https://simransachdeva.com/pikpik/privacy**
-   - `terms-of-use.md` → **https://simransachdeva.com/pikpik/terms**
+   - `privacy-policy.md` → **https://pikpikapp.com/privacy**
+   - `terms-of-use.md` → **https://pikpikapp.com/terms**
 3. The URLs are defined in `constants/config.ts` under `URLS`. If you host at
    different paths, update that file.
 4. In App Store Connect, set the "Privacy Policy URL" field to the same URL.
@@ -17,7 +17,7 @@ especially the limitation-of-liability and governing-law clauses.
 
 ## Quick hosting options
 
-- GitHub Pages (free): point `pikpik.app` at a GitHub repo, convert these to
+- GitHub Pages (free): point `pikpikapp.com` at a GitHub repo, convert these to
   HTML (or use a Jekyll/Hugo theme).
 - Vercel / Netlify (free tier): drop the markdown into a Next.js or static
   site and deploy.

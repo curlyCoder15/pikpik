@@ -50,6 +50,6 @@ and ship a preview video. Work through these in order.
 - RevenueCat dashboard: https://app.revenuecat.com/projects (find Pikpik)
 - Expo / EAS dashboard: https://expo.dev/accounts/simran-dev/projects/pikpik
 - GitHub repo (when public): https://github.com/simran-dev/pikpik
-- Privacy policy: https://simransachdeva.com/pikpik/privacy
-- Terms of use: https://simransachdeva.com/pikpik/terms
-- Support page: https://simransachdeva.com/pikpik/support
+- Privacy policy: https://pikpikapp.com/privacy
+- Terms of use: https://pikpikapp.com/terms
+- Support page: https://pikpikapp.com/support

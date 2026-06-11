@@ -6,7 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Updates from 'expo-updates';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { typography, spacing, radius } from '../constants/tokens';
-import { BRAND, BUILD_CODE } from '../constants/config';
+import { BRAND, BUILD_CODE, URLS } from '../constants/config';
 import { PickHeartLogo } from '../components/PickHeartLogo';
 import { BackSwipeZone } from '../components/BackSwipeZone';
 import { useColors } from '../hooks/useColors';
@@ -411,6 +411,35 @@ export function SettingsScreen({
               <Text style={[styles.settingLabel, { color: t.text }]}>Rate the App</Text>
             </View>
             <Ionicons name="chevron-forward" size={20} color={t.textMuted} />
+          </TouchableOpacity>
+        </View>
+
+        {/* Legal section. Apple's review guidelines require accessible
+            privacy + terms links from inside paid apps. Both open the
+            authoritative version on pikpik.app via the system browser
+            so the content can be updated independently of OTAs. */}
+        <Text style={[styles.sectionTitle, { color: t.textMuted }]}>LEGAL</Text>
+        <View style={[styles.card, { backgroundColor: t.surface }]}>
+          <TouchableOpacity
+            style={styles.linkRow}
+            onPress={() => Linking.openURL(URLS.PRIVACY)}
+          >
+            <View style={styles.settingInfo}>
+              <Ionicons name="shield-checkmark-outline" size={22} color={t.text} />
+              <Text style={[styles.settingLabel, { color: t.text }]}>Privacy Policy</Text>
+            </View>
+            <Ionicons name="open-outline" size={18} color={t.textMuted} />
+          </TouchableOpacity>
+          <View style={[styles.divider, { backgroundColor: t.border }]} />
+          <TouchableOpacity
+            style={styles.linkRow}
+            onPress={() => Linking.openURL(URLS.TERMS)}
+          >
+            <View style={styles.settingInfo}>
+              <Ionicons name="document-text-outline" size={22} color={t.text} />
+              <Text style={[styles.settingLabel, { color: t.text }]}>Terms of Use</Text>
+            </View>
+            <Ionicons name="open-outline" size={18} color={t.textMuted} />
           </TouchableOpacity>
         </View>
 

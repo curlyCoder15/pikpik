@@ -42,9 +42,9 @@ export const BRAND = {
 } as const;
 
 export const URLS = {
-  TERMS: 'https://simransachdeva.com/pikpik/terms',
-  PRIVACY: 'https://simransachdeva.com/pikpik/privacy',
-  SUPPORT: 'https://simransachdeva.com/pikpik/support',
+  TERMS: 'https://pikpik.app/terms',
+  PRIVACY: 'https://pikpik.app/privacy',
+  SUPPORT: 'https://pikpik.app/support',
 } as const;
 
 // Build codename — bumped by hand with each OTA so the dev can tell at a
@@ -378,6 +378,27 @@ export const URLS = {
 //                pixel-mush at extreme zoom). Modal blocks the
 //                underlying swipe gesture; close via X button.
 //
+// === NEW THEME: best drinks worldwide ===
+// pizza was the last entry in the foods roster. From here on the
+// codenames are iconic drinks across continents, single short word.
+// Rough roster, pick by vibe:
+//   espresso (Italy)   · matcha   (Japan)    · masala (India, chai)
+//   horchata (Mexico)  · mezcal   (Mexico)   · mojito (Cuba)
+//   sake     (Japan)   · arak     (Levant)   · soju  (Korea)
+//   yerba    (Argentina, mate)   · bourbon  (US)  · sangria (Spain)
+//   rooibos  (S. Africa)         · pisco    (Peru) · negroni (Italy)
+//   tonic    (UK)      · prosecco (Italy)    · aperol  (Italy)
+//
+//   espresso → App Store launch prep. (1) URLs (terms, privacy,
+//              support) now point at pikpik.app instead of
+//              simransachdeva.com/pikpik (the dedicated site is now
+//              live). (2) New "Legal" section in Settings with
+//              Privacy Policy and Terms of Use rows that open the
+//              authoritative versions in Safari. Apple's review
+//              guidelines require accessible privacy + terms links
+//              from any paid app, especially auto-renewing
+//              subscriptions; this is what satisfies that.
+//
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'pizza';
+export const BUILD_CODE = 'espresso';

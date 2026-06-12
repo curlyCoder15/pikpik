@@ -10,7 +10,7 @@
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#FFF8F5"
+      "backgroundColor": "#FAF5EF"
     },
     "assetBundlePatterns": [
       "**/*"
@@ -18,7 +18,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.curlycoder.pikpik",
-      "buildNumber": "1",
+      "buildNumber": "2",
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "Pikpik needs access to your photos so you can swipe through and declutter them.",
         "NSPhotoLibraryAddUsageDescription": "Pikpik needs permission to save photos to your Favorites album.",

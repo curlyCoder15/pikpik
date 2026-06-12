@@ -3,11 +3,24 @@ import { Alert } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import * as ExpoSplashScreen from 'expo-splash-screen';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as MediaLibrary from 'expo-media-library';
 import * as FileSystem from 'expo-file-system/legacy';
 import { Image } from 'expo-image';
 import { CONFIG } from './constants/config';
+
+// masala: prevent the native splash from auto-hiding the instant our JS
+// loads. The earlier behaviour was: native splash → white "Downloading
+// 100%..." flash → JS SplashScreen → home. By holding the native splash
+// up until we're hydrated and ready to render the first real screen, we
+// eliminate the white flash AND remove the need for the JS SplashScreen
+// entirely (it was a double of the native one). The call is sync and
+// must run at module load, before any React render.
+ExpoSplashScreen.preventAutoHideAsync().catch(() => {
+  // No-op: hideAsync below will still work even if this was a no-op
+  // because the splash already hid (e.g. fast-refresh in dev).
+});
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import * as db from './database/db';
 import { initializePurchases, checkProStatus, resetRevenueCatUser } from './services/purchases';
@@ -62,6 +75,19 @@ function AppContent() {
   useEffect(() => {
     initApp();
   }, []);
+
+  // masala: hide the native splash the moment our state is hydrated AND we
+  // know which screen to render. Skipping the in-app SplashScreen entirely:
+  // before masala the flow was native-splash → JS-splash (with its own
+  // 2s wait) → home, which felt slow and double. Now it's native-splash
+  // → home directly.
+  useEffect(() => {
+    if (!isReady) return;
+    setScreen(onboardingComplete ? 'home' : 'onboarding');
+    ExpoSplashScreen.hideAsync().catch(() => {
+      // If it was already hidden (fast refresh, etc.) ignore.
+    });
+  }, [isReady, onboardingComplete]);
 
   // Persist the pending-delete queue whenever it changes. Gated on isReady so
   // we don't write an empty [] over the persisted value before hydration has
@@ -403,7 +429,12 @@ function AppContent() {
   return (
     <>
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      {screen === 'splash' && <SplashScreen onComplete={handleSplashComplete} />}
+      {/* masala: 'splash' state stays mounted only while native splash is
+          still up. As soon as initApp() finishes, the effect above bumps
+          us to 'home' or 'onboarding' and calls ExpoSplashScreen.hideAsync().
+          So rendering nothing for 'splash' is correct — the native splash
+          is what the user sees during this phase. */}
+      {screen === 'splash' && null}
       {screen === 'onboarding' && (
         <OnboardingScreen 
           onComplete={() => { completeOnboarding(); setScreen('home'); }}

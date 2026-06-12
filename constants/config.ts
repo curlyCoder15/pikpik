@@ -406,7 +406,33 @@ export const URLS = {
 //              SettingsScreen.handleContact (mailto: target) to
 //              match. No behaviour change beyond what the user sees
 //              when they tap a Settings link.
+//   masala   → clean splash sequence. Pre-masala the launch went:
+//              orange-with-blob-circles native splash (with logo +
+//              name + tagline baked into the PNG) → white screen
+//              flash with "Downloading 100%…" in a grey bar from
+//              expo-updates → JS SplashScreen rendering the SAME
+//              logo + name + tagline with a 2-second hardcoded
+//              wait → home. Three different splash states, two of
+//              them ugly, in ~3.5 seconds. Fixed:
+//              (1) New splash asset (assets/splash.png +
+//                  splash-icon.png): cream #FAF5EF background
+//                  matching the in-app theme, just the heart
+//                  logo centered, no decorative blobs, no baked
+//                  text. The cream background eliminates color
+//                  flash when JS mounts.
+//              (2) ExpoSplashScreen.preventAutoHideAsync() at
+//                  module load + hideAsync() inside an effect
+//                  that fires the moment isReady flips true.
+//                  This holds the NATIVE splash up until the
+//                  first real screen is ready to render — kills
+//                  the white "Downloading…" flash in the middle.
+//              (3) Drop the in-app SplashScreen render entirely.
+//                  The 2-second wait is gone; we go straight to
+//                  home or onboarding the instant state is
+//                  hydrated. Net launch feels ~2s faster.
+//              REQUIRES BINARY REBUILD: the splash PNGs are native
+//              assets, can't ship via OTA.
 //
 // When you publish the next `eas update`, change this constant first, then
 // commit, then run `eas update --branch production`.
-export const BUILD_CODE = 'matcha';
+export const BUILD_CODE = 'masala';

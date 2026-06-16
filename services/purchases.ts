@@ -5,18 +5,24 @@ import Purchases, {
 } from 'react-native-purchases';
 import { Platform } from 'react-native';
 
-const API_KEY = 'appl_AXIctHEXZBeWCJugllKyAWfmKvC';
+const IOS_API_KEY = 'appl_AXIctHEXZBeWCJugllKyAWfmKvC';
+// Paste the Google Play public SDK key from RevenueCat here (starts with "goog_").
+// Until this is set, Android runs as a free build: Pro purchases are disabled
+// and the paywall shows a "not available" state instead of crashing.
+const ANDROID_API_KEY: string | null = null;
 const ENTITLEMENT_ID = 'pro';
+
+// True when RevenueCat is wired up for the current platform.
+export const purchasesConfigured =
+  Platform.OS === 'ios' || (Platform.OS === 'android' && ANDROID_API_KEY !== null);
 
 // Initialize RevenueCat
 export async function initializePurchases(): Promise<void> {
   if (Platform.OS === 'ios') {
-    await Purchases.configure({ apiKey: API_KEY });
+    await Purchases.configure({ apiKey: IOS_API_KEY });
+  } else if (Platform.OS === 'android' && ANDROID_API_KEY !== null) {
+    await Purchases.configure({ apiKey: ANDROID_API_KEY });
   }
-  // For Android, add your Google API key here later:
-  // else if (Platform.OS === 'android') {
-  //   await Purchases.configure({ apiKey: 'goog_YOUR_KEY' });
-  // }
 }
 
 // Check if user has Pro entitlement.

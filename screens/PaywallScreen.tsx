@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Dimensions, Animated, ActivityIndicator, Alert, Linking } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Dimensions, Animated, ActivityIndicator, Alert, Linking, Platform } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,7 +9,9 @@ import { typography, spacing, radius } from '../constants/tokens';
 import { URLS } from '../constants/config';
 import { useColors } from '../hooks/useColors';
 import { useTheme } from '../context/ThemeContext';
-import { diagnoseOfferings, purchasePackage, restorePurchases, getPackageByType, type OfferingsDiagnostic } from '../services/purchases';
+import { diagnoseOfferings, purchasePackage, restorePurchases, getPackageByType, purchasesConfigured, type OfferingsDiagnostic } from '../services/purchases';
+
+const STORE_NAME = Platform.OS === 'android' ? 'Google Play' : 'the App Store';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -71,6 +73,17 @@ export function PaywallScreen({ onClose, onPurchaseSuccess }: PaywallScreenProps
 
   const loadOfferings = async () => {
     setIsLoading(true);
+    if (!purchasesConfigured) {
+      // Android before a Google Play key is wired into RevenueCat.
+      setDiag({
+        ok: false,
+        reason: 'Pro isn\'t available on Android yet',
+        details: 'In-app purchases for Android are still being set up. Pikpik is fully usable in the meantime — Pro will arrive in a future update.',
+      });
+      setOffering(null);
+      setIsLoading(false);
+      return;
+    }
     const result = await diagnoseOfferings();
     setDiag(result);
     setOffering(result.ok ? result.offering : null);
@@ -359,7 +372,7 @@ export function PaywallScreen({ onClose, onPurchaseSuccess }: PaywallScreenProps
         </TouchableOpacity>
 
         <Text style={[styles.disclaimer, { color: t.textMuted }]}>
-          Subscriptions auto-renew until cancelled. Cancel anytime in the App Store.
+          Subscriptions auto-renew until cancelled. Cancel anytime in {STORE_NAME}.
         </Text>
 
         <View style={styles.legalLinks}>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Switch, Alert, Linking } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Switch, Alert, Linking, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Updates from 'expo-updates';
@@ -133,11 +133,14 @@ export function SettingsScreen({
   };
 
   const handleRate = () => {
-    Alert.alert('Coming Soon', 'Rating will be available once the app is on the App Store!');
+    Alert.alert('Coming Soon', `Rating will be available once the app is on ${Platform.OS === 'android' ? 'Google Play' : 'the App Store'}!`);
   };
 
   const handleManageSubscription = () => {
-    Linking.openURL('https://apps.apple.com/account/subscriptions');
+    const url = Platform.OS === 'android'
+      ? 'https://play.google.com/store/account/subscriptions'
+      : 'https://apps.apple.com/account/subscriptions';
+    Linking.openURL(url);
   };
 
   const handleCheckForUpdates = async () => {

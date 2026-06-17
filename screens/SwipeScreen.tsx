@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Dimensions, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Dimensions, ActivityIndicator, Platform } from 'react-native';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Ionicons } from '@expo/vector-icons';
@@ -107,6 +107,13 @@ interface SwipeScreenProps {
 // — every video card stayed black. Now the inner player component is only
 // mounted once a real URI exists, so its useVideoPlayer call gets the real
 // URI on first render.
+// Android has no iCloud eviction: the asset's own uri is a playable
+// file://content:// source. On iOS we return null so playback waits for a
+// real downloaded localUri instead of trying to feed AVFoundation a ph:// URL.
+function androidFallbackUri(asset: MediaLibrary.Asset): string | null {
+  return Platform.OS === 'android' ? asset.uri : null;
+}
+
 function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) {
   const [localUri, setLocalUri] = useState<string | null>(null);
   const [isFetching, setIsFetching] = useState(true);
@@ -127,12 +134,18 @@ function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) 
           shouldDownloadFromNetwork: true,
         });
         if (!cancelled) {
-          setLocalUri(info.localUri ?? null);
+          // On iOS, asset.uri is a ph:// URL AVFoundation can't play, so the
+          // only playable source is the (possibly iCloud-downloaded) localUri.
+          // On Android there's no iCloud and localUri is frequently null, but
+          // asset.uri (file:// or content://) is directly playable — so fall
+          // back to it. Without this, every Android video hit the iCloud
+          // "Preview only" overlay and never played.
+          setLocalUri(info.localUri ?? androidFallbackUri(asset));
           setIsFetching(false);
         }
       } catch {
         if (!cancelled) {
-          setLocalUri(null);
+          setLocalUri(androidFallbackUri(asset));
           setIsFetching(false);
         }
       }
@@ -164,16 +177,22 @@ function VideoCard({ asset, style }: { asset: MediaLibrary.Asset; style: any }) 
         <View style={videoOverlayStyles.centerOverlay}>
           <View style={videoOverlayStyles.centerCard}>
             <ActivityIndicator size="small" color="#fff" />
-            <Text style={videoOverlayStyles.centerText}>Loading from iCloud…</Text>
+            <Text style={videoOverlayStyles.centerText}>
+              {Platform.OS === 'android' ? 'Loading video…' : 'Loading from iCloud…'}
+            </Text>
           </View>
         </View>
       ) : (
         <View style={videoOverlayStyles.centerOverlay}>
           <View style={videoOverlayStyles.centerCard}>
-            <Ionicons name="cloud-outline" size={28} color="#fff" />
-            <Text style={videoOverlayStyles.centerTitle}>Preview only</Text>
+            <Ionicons name={Platform.OS === 'android' ? 'alert-circle-outline' : 'cloud-outline'} size={28} color="#fff" />
+            <Text style={videoOverlayStyles.centerTitle}>
+              {Platform.OS === 'android' ? "Can't play this video" : 'Preview only'}
+            </Text>
             <Text style={videoOverlayStyles.centerText}>
-              Original lives in iCloud. Connect to wifi to play it.
+              {Platform.OS === 'android'
+                ? 'This file may be in a format the player doesn’t support.'
+                : 'Original lives in iCloud. Connect to wifi to play it.'}
             </Text>
           </View>
         </View>

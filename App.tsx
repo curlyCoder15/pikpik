@@ -283,6 +283,20 @@ function AppContent() {
     setScreen(previousScreen);
   }, [previousScreen]);
 
+  // Hidden tester tool — flips Pro on/off locally without a real purchase, so
+  // Pro features can be exercised on platforms where billing isn't wired up
+  // yet (e.g. Android before RevenueCat's Google key). Reached via long-press
+  // on the version number in Settings. NOT a real entitlement: on iOS the next
+  // launch re-syncs from RevenueCat and overwrites this; on Android (RC not
+  // configured) the cached value sticks until toggled off or data is erased.
+  const handleToggleProForTesting = useCallback(async () => {
+    setIsPro((prev) => {
+      const next = !prev;
+      AsyncStorage.setItem(STORAGE_KEYS.IS_PRO, next ? 'true' : 'false').catch(() => {});
+      return next;
+    });
+  }, []);
+
   // Review screen handlers
   const handleConfirmDelete = useCallback(async () => {
     if (toDeleteIds.length === 0) return;
@@ -425,6 +439,7 @@ function AppContent() {
           seenCount={seenCount}
           onOpenHelp={() => setScreen('help')}
           onEraseAllData={handleEraseAllData}
+          onToggleProForTesting={handleToggleProForTesting}
         />
       )}
       {screen === 'review' && (

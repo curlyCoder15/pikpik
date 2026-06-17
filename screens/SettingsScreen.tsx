@@ -54,6 +54,7 @@ interface SettingsScreenProps {
   seenCount: number;
   onOpenHelp: () => void;
   onEraseAllData: () => void;
+  onToggleProForTesting: () => void;
 }
 
 export function SettingsScreen({
@@ -71,6 +72,7 @@ export function SettingsScreen({
   seenCount,
   onOpenHelp,
   onEraseAllData,
+  onToggleProForTesting,
 }: SettingsScreenProps) {
   const t = useColors();
   const { isDark } = useTheme();
@@ -134,6 +136,23 @@ export function SettingsScreen({
 
   const handleRate = () => {
     Alert.alert('Coming Soon', `Rating will be available once the app is on ${Platform.OS === 'android' ? 'Google Play' : 'the App Store'}!`);
+  };
+
+  // Hidden tester menu — long-press the version number. Groups QA-only tools
+  // (Pro toggle + full data wipe) behind a gesture regular users won't find.
+  const handleQAMenu = () => {
+    Alert.alert(
+      'Tester tools',
+      isPro ? 'Pro is currently ON.' : 'Pro is currently OFF.',
+      [
+        {
+          text: isPro ? 'Turn Pro OFF (test)' : 'Unlock Pro (test)',
+          onPress: onToggleProForTesting,
+        },
+        { text: 'Erase All Data…', style: 'destructive', onPress: handleEraseAllData },
+        { text: 'Cancel', style: 'cancel' },
+      ]
+    );
   };
 
   const handleManageSubscription = () => {
@@ -362,15 +381,15 @@ export function SettingsScreen({
           </TouchableOpacity>
         </View>
 
-        {/* About Section — long-press the version number to trigger the
-            (otherwise hidden) Erase All Data flow. Used for QA + tester
-            resets; invisible to regular App Store users. */}
+        {/* About Section — long-press the version number to open the hidden
+            tester menu (Pro toggle + Erase All Data). Used for QA + tester
+            resets; invisible to regular store users. */}
         <View style={styles.aboutSection}>
           <PickHeartLogo size={48} darkMode={isDark} />
           <Text style={[styles.aboutName, { color: t.text }]}>{BRAND.name}</Text>
           <Text style={[styles.aboutTagline, { color: t.textMuted }]}>{BRAND.tagline}</Text>
           <TouchableOpacity
-            onLongPress={handleEraseAllData}
+            onLongPress={handleQAMenu}
             delayLongPress={1200}
             activeOpacity={1}
           >

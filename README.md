@@ -84,7 +84,7 @@ That's it. There is no other backend.
 ## Running locally
 
 ```bash
-git clone https://github.com/<your-username>/pikpik.git
+git clone https://github.com/curlyCoder15/pikpik.git
 cd pikpik
 npm install
 npx expo start
